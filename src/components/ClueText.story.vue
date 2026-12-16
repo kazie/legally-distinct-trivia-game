@@ -7,7 +7,7 @@ const image = 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/58/Tiramis
 </script>
 
 <template>
-  <Story title="ClueText" group="components" :layout="{ type: 'single', iframe: false }">
+  <Story title="ClueText" group="components" :layout="{ type: 'single' }">
     <template #controls>
       <HstTextarea v-model="state.text" title="Text" />
       <HstSlider v-model="state.size" title="Font size (em)" :min="1" :max="5" :step="0.25" />

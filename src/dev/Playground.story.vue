@@ -10,7 +10,7 @@ const state = reactive({ scenario: 'Lobby' as ScenarioName, cidIsBot: true })
 </script>
 
 <template>
-  <Story title="Live game playground" group="top" icon="carbon:game-console" :layout="{ type: 'single', iframe: true }">
+  <Story title="Live game playground" group="top" icon="carbon:game-console" :layout="{ type: 'single' }">
     <template #controls>
       <HstSelect v-model="state.scenario" title="Start from" :options="scenarioNames" />
       <HstCheckbox v-model="state.cidIsBot" title="Cid is a bot" />

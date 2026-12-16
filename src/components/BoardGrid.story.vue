@@ -25,7 +25,7 @@ function onSelect(category: number, clue: number) {
 </script>
 
 <template>
-  <Story title="BoardGrid" group="components" :layout="{ type: 'single', iframe: false }">
+  <Story title="BoardGrid" group="components" :layout="{ type: 'single' }">
     <template #controls>
       <HstSlider v-model="state.round" title="Round" :min="0" :max="board.rounds.length - 1" :step="1" />
       <HstSlider v-model="state.usedRatio" title="Used" :min="0" :max="1" :step="0.1" />

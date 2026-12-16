@@ -20,7 +20,7 @@ export default defineConfig({
     defaultColorScheme: 'dark',
   },
   defaultStoryProps: {
-    layout: { type: 'single', iframe: true },
+    layout: { type: 'single' },
   },
   backgroundPresets: [
     { label: 'App', color: '#060c30', contrastColor: '#f4f6ff' },

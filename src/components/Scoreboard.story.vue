@@ -12,7 +12,7 @@ const state = reactive({ control: 'a', highlight: 'b', sorted: false })
 </script>
 
 <template>
-  <Story title="Scoreboard" group="components" :layout="{ type: 'single', iframe: false }">
+  <Story title="Scoreboard" group="components" :layout="{ type: 'single' }">
     <template #controls>
       <HstSelect v-model="state.control" title="Control ★" :options="players.map((p) => ({ label: p.name, value: p.id }))" />
       <HstSelect v-model="state.highlight" title="Highlight" :options="players.map((p) => ({ label: p.name, value: p.id }))" />
