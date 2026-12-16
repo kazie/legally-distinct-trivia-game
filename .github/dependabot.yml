@@ -1,0 +1,28 @@
+version: 2
+updates:
+  # All minor and patch bumps come in one PR, which merges by itself once CI's Check passes
+  # (dependabot-automerge.yml). Majors come one PR each and are assigned to the repo owner.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # Also update indirect (transitive) dependencies, not only those the manifest names: the whole lockfile
+    # stays current, security fixes included.
+    allow:
+      - dependency-type: all
+    groups:
+      npm-minor-patch:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      # TS 7.0 (the Go compiler) ships no compiler API, which vue-tsc needs; it returns in 7.1.
+      - dependency-name: typescript
+        versions: ['7.0.x']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
