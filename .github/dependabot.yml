@@ -11,6 +11,10 @@ updates:
     allow:
       - dependency-type: all
     groups:
+      # Histoire's core and its Vue plugin are pinned to matching prereleases and break when apart, so
+      # they come in one PR. Listed first: a dependency joins the first group it matches.
+      histoire:
+        patterns: ['histoire', '@histoire/*']
       npm-minor-patch:
         patterns: ['*']
         update-types: [minor, patch]
