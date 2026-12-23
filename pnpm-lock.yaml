@@ -205,8 +205,8 @@ importers:
         version: 4.6.7
     devDependencies:
       '@histoire/plugin-vue':
-        specifier: 1.0.0-beta.6
-        version: 1.0.0-beta.6(histoire@1.0.0-beta.6(@types/node@26.6.12)(hono@4.13.27)(tsx@4.23.16)(typescript@6.0.3)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.16))(vitest@5.1.2)(vue@3.5.47(typescript@6.0.3)))(typescript@6.0.3)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.16))(vue@3.5.47(typescript@6.0.3))
+        specifier: 1.0.0-beta.7
+        version: 1.0.0-beta.7(histoire@1.0.0-beta.7(@types/node@26.6.12)(hono@4.13.27)(tsx@4.23.16)(typescript@6.0.3)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.16))(vitest@5.1.2)(vue@3.5.47(typescript@6.0.3)))(typescript@6.0.3)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.16))(vue@3.5.47(typescript@6.0.3))
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
@@ -229,8 +229,8 @@ importers:
         specifier: ^21.0.4
         version: 21.0.4
       histoire:
-        specifier: 1.0.0-beta.6
-        version: 1.0.0-beta.6(@types/node@26.6.12)(hono@4.13.27)(tsx@4.23.16)(typescript@6.0.3)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.16))(vitest@5.1.2)(vue@3.5.47(typescript@6.0.3))
+        specifier: 1.0.0-beta.7
+        version: 1.0.0-beta.7(@types/node@26.6.12)(hono@4.13.27)(tsx@4.23.16)(typescript@6.0.3)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.16))(vitest@5.1.2)(vue@3.5.47(typescript@6.0.3))
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
@@ -740,10 +740,10 @@ packages:
       vue:
         optional: true
 
-  '@histoire/plugin-vue@1.0.0-beta.6':
-    resolution: {integrity: sha512-ZCOzeYoKxLkRxotT+ZwxJLPQcTlSANNNaXiweItp8x3rCxIVf8NvFyIswEIJlD7/uFU9IzyIdJE/nUeVB6rvuQ==}
+  '@histoire/plugin-vue@1.0.0-beta.7':
+    resolution: {integrity: sha512-oyEGL8hp0PZKyJ/yqBO3UY0EaO4fbjcyTWWdq0vPOtiSviGEVpg1+atXs18fh626KB5Cmlu4euHJ2i7krtoYLA==}
     peerDependencies:
-      histoire: ^1.0.0-beta.6
+      histoire: ^1.0.0-beta.7
       vue: ^3.5.26
 
   '@histoire/protocol@1.0.0-beta.7':
@@ -1794,8 +1794,8 @@ packages:
   headers-polyfill@5.0.1:
     resolution: {integrity: sha512-1TJ6Fih/b8h5TIcv+1+Hw0PDQWJTKDKzFZzcKOiW1wJza3XoAQlkCuXLbymPYB8+ZQyw8mHvdw560e8zVFIWyA==}
 
-  histoire@1.0.0-beta.6:
-    resolution: {integrity: sha512-WznM0G4uRPncmpwUbhxyc3OoAENNnm9dsFl05tfhxIQOW7NW62le4Y9wqY6arghh9xrB6jY4eOjqxCOz8Imnug==}
+  histoire@1.0.0-beta.7:
+    resolution: {integrity: sha512-6+cigzflCb5zrtZMzWdgrxV6wulMNOAsREtZ8sDjAuSH5RB8fFXi+0jEa4/J1FWgxoBAQz2udrivzw8xGyfqjQ==}
     engines: {node: '>=22.12.0'}
     hasBin: true
     peerDependencies:
@@ -3233,14 +3233,14 @@ snapshots:
     transitivePeerDependencies:
       - vite
 
-  '@histoire/plugin-vue@1.0.0-beta.6(histoire@1.0.0-beta.6(@types/node@26.6.12)(hono@4.13.27)(tsx@4.23.16)(typescript@6.0.3)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.16))(vitest@5.1.2)(vue@3.5.47(typescript@6.0.3)))(typescript@6.0.3)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.16))(vue@3.5.47(typescript@6.0.3))':
+  '@histoire/plugin-vue@1.0.0-beta.7(histoire@1.0.0-beta.7(@types/node@26.6.12)(hono@4.13.27)(tsx@4.23.16)(typescript@6.0.3)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.16))(vitest@5.1.2)(vue@3.5.47(typescript@6.0.3)))(typescript@6.0.3)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.16))(vue@3.5.47(typescript@6.0.3))':
     dependencies:
       '@histoire/controls': 1.0.0-beta.7(typescript@6.0.3)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.16))(vue@3.5.47(typescript@6.0.3))
       '@histoire/shared': 1.0.0-beta.7(vite@8.4.2(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.16))
       '@histoire/vendors': 1.0.0-beta.7
       change-case: 5.4.4
       globby: 14.1.0
-      histoire: 1.0.0-beta.6(@types/node@26.6.12)(hono@4.13.27)(tsx@4.23.16)(typescript@6.0.3)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.16))(vitest@5.1.2)(vue@3.5.47(typescript@6.0.3))
+      histoire: 1.0.0-beta.7(@types/node@26.6.12)(hono@4.13.27)(tsx@4.23.16)(typescript@6.0.3)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.16))(vitest@5.1.2)(vue@3.5.47(typescript@6.0.3))
       launch-editor: 2.14.2
       pathe: 1.1.2
       vue: 3.5.47(typescript@6.0.3)
@@ -4273,7 +4273,7 @@ snapshots:
       '@types/set-cookie-parser': 2.4.10
       set-cookie-parser: 3.2.3
 
-  histoire@1.0.0-beta.6(@types/node@26.6.12)(hono@4.13.27)(tsx@4.23.16)(typescript@6.0.3)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.16))(vitest@5.1.2)(vue@3.5.47(typescript@6.0.3)):
+  histoire@1.0.0-beta.7(@types/node@26.6.12)(hono@4.13.27)(tsx@4.23.16)(typescript@6.0.3)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.16))(vitest@5.1.2)(vue@3.5.47(typescript@6.0.3)):
     dependencies:
       '@agentclientprotocol/sdk': 1.9.0(zod@4.6.5)
       '@akryum/tinypool': 0.3.1
@@ -4301,6 +4301,7 @@ snapshots:
       gray-matter: 4.0.3
       jiti: 2.7.0
       jsdom: 27.4.0
+      magic-string: 0.30.21
       magicast: 0.5.5
       markdown-it: 14.3.2
       markdown-it-anchor: 9.2.1(@types/markdown-it@14.2.0)(markdown-it@14.3.2)
