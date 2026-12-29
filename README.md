@@ -272,6 +272,8 @@ acts as the game server**:
   is whoever reached the bridge first, and everyone agrees on who that was. With the big button, a `buzz`
   that arrives before the host has seen its own `buzzers_open` echo is a false start: it was sent first.
   One that arrives after the host closed the buzzers is ignored, since it may have been sent while they were open.
+  If the host loses its connection while buzzers are open, they start a new attempt once it is back: buzzes may
+  have been lost, and `seq` starts over when the bridge restarts.
 - Player identity is a UUID in `sessionStorage`. A reload keeps your score, and separate tabs can be
   separate players, which is handy for testing on one machine.
 
