@@ -1,25 +1,24 @@
 /**
- * Runs against a real araisan-meme-eventbridge when LDTG_BRIDGE_URL is set, e.g.
+ * Runs against a real event-bridge when LDTG_BRIDGE_URL is set, e.g.
  *   LDTG_BRIDGE_URL=ws://localhost:8080/ws pnpm test
  * Skipped otherwise.
  */
+import { BridgeClient } from '@kazie/event-bridge-client'
 import { afterEach, describe, expect, it } from 'vitest'
 import sample from '../boards/sample.json'
 import { BoardSchema } from '@/content/schema'
-import { BridgeClient, type WebSocketLike } from '@/net/bridgeClient'
 import { ClientController } from '@/game/clientController'
 import { HostController } from '@/game/hostController'
 import { generateRoomCode } from '@/game/roomCode'
-import { MemoryStorage } from '@/dev/fakeBridge'
+import { MemoryStorage } from '@/dev/memoryStorage'
 
 const url = process.env.LDTG_BRIDGE_URL
 const stops: (() => void)[] = []
 afterEach(() => stops.splice(0).forEach((fn) => fn()))
 
 function connect() {
-  const client = new BridgeClient(url!, { createSocket: (u) => new WebSocket(u) as unknown as WebSocketLike })
-  client.connect()
-  stops.push(() => client.disconnect())
+  const client = new BridgeClient(url!)
+  stops.push(() => client.close())
   return client
 }
 

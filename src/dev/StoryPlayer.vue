@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** A player's phone inside a StoryRoom, signed in as `playerId` (or not joined yet when omitted). */
 import PlayerView from '@/views/PlayerView.vue'
-import { MemoryStorage } from './fakeBridge'
+import { MemoryStorage } from './memoryStorage'
 import { playerStorage } from './bots'
 import { provideStorages } from '@/storage'
 import { DEMO_ROOM, PLAYERS } from './scenarios'

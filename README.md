@@ -3,8 +3,9 @@
 A party trivia game in the style of a certain TV quiz show: pick a category and a value, the clue appears on
 the big screen, everyone races to buzz in, and the host judges. You just say the answer. No "What is…" needed.
 
-Built with Vue 3 + Vite + TypeScript. Live communication runs through the WebSocket pub/sub bridge in
-[`../araisan-meme-eventbridge`](../araisan-meme-eventbridge).
+Built with Vue 3 + Vite + TypeScript. Live communication runs through
+[event-bridge](https://github.com/kazie/event-bridge), a small WebSocket pub/sub bridge, and its client
+`@kazie/event-bridge-client`.
 
 ## Screens
 
@@ -19,10 +20,10 @@ Built with Vue 3 + Vite + TypeScript. Live communication runs through the WebSoc
 ## Running it
 
 ```bash
-# 1. The bridge (defaults to port 8080)
-cd ../araisan-meme-eventbridge && ./gradlew runDebugExecutableHost
+# 1. The bridge, in a checkout of https://github.com/kazie/event-bridge (port 8080, on all interfaces)
+nix develop --command cargo run
 
-# 2. The game
+# 2. The game, in another terminal
 pnpm install
 pnpm dev:lan        # or `pnpm dev` for localhost only
 ```
@@ -34,6 +35,8 @@ listed under `allowBuilds` in `pnpm-workspace.yaml` (currently just esbuild).
 Open `http://<your-LAN-IP>:5173/host` on the host's laptop, click **Open board screen** for the TV, and let
 players scan the QR code on the board screen. Using the LAN IP rather than `localhost` matters, because
 phones use the page's hostname to find the bridge.
+
+Phones have to reach the bridge too, so don't start it with its `just dev`, which only listens on localhost.
 
 The bridge URL defaults to `ws://<page host>:8080/ws`. To use another one, set `VITE_BRIDGE_URL`
 (see `.env.example`).
@@ -293,10 +296,10 @@ Published build: <https://kazie.github.io/legally-distinct-trivia-game/> (deploy
   Daily Double, final round…). Bot players buzz and wager, so every screen is interactive.
 - **Components**: BoardGrid, Scoreboard, ClueText, QR code and connection badge, with controls.
 
-How it works: `src/dev/StoryRoom.vue` provides an in-memory bridge (`src/dev/fakeBridge.ts`) and a seeded
-game state to everything inside it, through `provideSocketFactory` and `provideStorages`. Scenarios live in
-`src/dev/scenarios.ts` and are built with real engine actions. Add one there and it appears in every
-screen story. Stories are `*.story.vue` files next to the component they show.
+How it works: `src/dev/StoryRoom.vue` provides an in-memory bridge (`MemoryHub` from
+`@kazie/event-bridge-client/memory`) and a seeded game state to everything inside it, through `provideBridge`
+and `provideStorages`. Scenarios live in `src/dev/scenarios.ts` and are built with real engine actions. Add
+one there and it appears in every screen story. Stories are `*.story.vue` files next to the component they show.
 
 ## Development
 
@@ -319,10 +322,10 @@ is report only: a comment on the PR (updated on each push) and the run summary, 
 src/
   content/   board schema (Zod) and board loading (repo files + editor drafts)
   game/      engine.ts (pure reducer), publicView.ts, host/client controllers
-  net/       bridge client (reconnect, seq tracking), message protocol
+  net/       bridge connection (useBridge), message protocol
   views/     Home, Host, Board, Player, Editor
   components/ BoardGrid, Scoreboard, JoinQr, …
-  dev/       story harness: fake bridge, scenarios, bots
+  dev/       story harness: scenarios, bots, in-memory storage
 boards/      board JSON files
-tests/       Vitest specs + fake bridge
+tests/       Vitest specs
 ```

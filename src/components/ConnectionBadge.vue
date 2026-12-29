@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ConnectionStatus } from '@/net/bridgeClient'
+import type { ConnectionStatus } from '@kazie/event-bridge-client'
 
 defineProps<{ status: ConnectionStatus; hostOnline?: boolean | null }>()
 </script>

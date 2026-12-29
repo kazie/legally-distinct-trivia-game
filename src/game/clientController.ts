@@ -1,5 +1,5 @@
+import type { Bridge, ConnectionStatus } from '@kazie/event-bridge-client'
 import { computed, ref, shallowRef } from 'vue'
-import type { BridgeClient, ConnectionStatus } from '@/net/bridgeClient'
 import { decode, encode, type OutgoingMessage } from '@/net/protocol'
 import { PRACTICE_ID } from './engine'
 import type { KeyValueStorage } from './hostController'
@@ -19,7 +19,7 @@ export type ClientRole = 'player' | 'board'
 export type PressResult = 'buzzed' | 'stunned' | 'ignored'
 
 export interface ClientControllerOptions {
-  bridge: BridgeClient
+  bridge: Bridge
   roomCode: string
   role: ClientRole
   storage?: KeyValueStorage | null
@@ -59,7 +59,7 @@ export class ClientController {
   /** When each player (or, on a phone, this player) last reacted. */
   private lastReactionAt = new Map<string, number>()
 
-  private readonly bridge: BridgeClient
+  private readonly bridge: Bridge
   private readonly topic: string
   private readonly storage: KeyValueStorage | null
   private readonly now: () => number
@@ -147,12 +147,12 @@ export class ClientController {
 
   start(): void {
     this.cleanups.push(this.bridge.subscribe(this.topic, (data) => this.receive(data)))
-    this.cleanups.push(
-      this.bridge.onStatus((status) => {
-        this.connection.value = status
-        if (status === 'open') this.greet()
-      }),
-    )
+    const onStatus = (status: ConnectionStatus) => {
+      this.connection.value = status
+      if (status === 'open') this.greet()
+    }
+    this.cleanups.push(this.bridge.onStatus(onStatus))
+    onStatus(this.bridge.status)
     this.timers.push(setInterval(() => (this.clock.value = this.now()), 250))
     if (this.role === 'player') {
       this.timers.push(
@@ -312,8 +312,9 @@ export class ClientController {
     }
   }
 
+  /** Volatile: a buzz that arrives late, after a reconnect, is worse than one that never does. */
   private send(message: OutgoingMessage): boolean {
-    return this.bridge.publish(this.topic, encode(message), { echo: false })
+    return this.bridge.publish(this.topic, encode(message), { echo: false, volatile: true })
   }
 
   private loadPlayerId(createId: () => string): string {

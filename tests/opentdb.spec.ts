@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MemoryStorage } from '@/dev/fakeBridge'
+import { MemoryStorage } from '@/dev/memoryStorage'
 import {
   CREDIT,
   displayName,

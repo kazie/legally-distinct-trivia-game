@@ -1,17 +1,25 @@
+import { BridgeClient, type Bridge } from '@kazie/event-bridge-client'
 import { inject, onScopeDispose, provide, type InjectionKey } from 'vue'
-import { BridgeClient, defaultBridgeUrl, type SocketFactory } from './bridgeClient'
 
-const SOCKET_FACTORY: InjectionKey<SocketFactory> = Symbol('socketFactory')
+const CREATE_BRIDGE: InjectionKey<() => Bridge> = Symbol('createBridge')
 
-/** Lets a parent (e.g. a story) route every bridge connection below it somewhere else, like a fake bridge. */
-export function provideSocketFactory(factory: SocketFactory): void {
-  provide(SOCKET_FACTORY, factory)
+/** Lets a parent (e.g. a story) give every component below it another bridge, like an in-memory one. */
+export function provideBridge(create: () => Bridge): void {
+  provide(CREATE_BRIDGE, create)
 }
 
 /** A bridge connection that lives as long as the calling component. */
-export function useBridge(): BridgeClient {
-  const client = new BridgeClient(defaultBridgeUrl(), { createSocket: inject(SOCKET_FACTORY, undefined) })
-  client.connect()
-  onScopeDispose(() => client.disconnect())
-  return client
+export function useBridge(): Bridge {
+  const create = inject(CREATE_BRIDGE, () => new BridgeClient(defaultBridgeUrl()), false)
+  const bridge = create()
+  onScopeDispose(() => bridge.close())
+  return bridge
+}
+
+/** Bridge URL from VITE_BRIDGE_URL, defaulting to port 8080 on the host serving the page (handy on a LAN). */
+function defaultBridgeUrl(): string {
+  const configured = import.meta.env.VITE_BRIDGE_URL as string | undefined
+  if (configured) return configured
+  const secure = location.protocol === 'https:'
+  return `${secure ? 'wss' : 'ws'}://${location.hostname}:8080/ws`
 }

@@ -1,13 +1,14 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import type { Bridge, ConnectionStatus } from '@kazie/event-bridge-client'
+import { MemoryHub } from '@kazie/event-bridge-client/memory'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import sample from '../boards/sample.json'
 import { validateBoard, type Board } from '@/content/schema'
-import { BridgeClient } from '@/net/bridgeClient'
 import { HostController, hostStorageKey } from '@/game/hostController'
-import { ClientController } from '@/game/clientController'
+import { ClientController, PING_MS } from '@/game/clientController'
 import { DEFAULT_SETTINGS } from '@/game/settings'
-import { encode } from '@/net/protocol'
+import { encode, MessageSchema, type Message } from '@/net/protocol'
 import { roomTopic } from '@/game/roomCode'
-import { FakeBridge, MemoryStorage, flush } from '@/dev/fakeBridge'
+import { MemoryStorage, flush } from '@/dev/memoryStorage'
 
 const result = validateBoard(sample)
 if (!result.ok) throw new Error('sample board invalid')
@@ -20,11 +21,13 @@ const EMOJI = { buzzStyle: 'emoji', lockoutMs: EMOJI_LOCKOUT, roundIntro: false 
 afterEach(() => stops.splice(0).forEach((fn) => fn()))
 
 function setup(hostStorage = new MemoryStorage()) {
-  const fake = new FakeBridge()
+  const hub = new MemoryHub()
+  const clients: Bridge[] = []
   const connect = () => {
-    const client = new BridgeClient('ws://fake', { createSocket: fake.factory, minBackoffMs: 1, maxBackoffMs: 5 })
-    client.connect()
-    stops.push(() => client.disconnect())
+    const client = hub.createClient()
+    vi.spyOn(client, 'publish')
+    clients.push(client)
+    stops.push(() => client.close())
     return client
   }
   const host = new HostController({ bridge: connect(), roomCode: 'ROOM', storage: hostStorage })
@@ -43,7 +46,12 @@ function setup(hostStorage = new MemoryStorage()) {
     stops.push(() => c.stop())
     return c
   }
-  return { fake, host, player, connect, hostStorage }
+  return { clients, host, player, connect, hostStorage }
+}
+
+/** What a bridge restart looks like from here: everyone's connection is lost, and later comes back. */
+function setStatus(clients: Bridge[], status: ConnectionStatus) {
+  for (const client of clients) (client as unknown as { setStatus(status: ConnectionStatus): void }).setStatus(status)
 }
 
 describe('host and players over the bridge', () => {
@@ -398,31 +406,61 @@ describe('host and players over the bridge', () => {
   })
 
   it('late joiners and reconnecting clients resync after a bridge restart', async () => {
-    const { fake, host, player, hostStorage } = setup()
+    const { clients, host, player, connect, hostStorage } = setup()
     const ann = player(1)
     await flush()
     ann.join('Ann')
     await flush()
-    host.dispatch({ type: 'adjustScore', id: ann.playerId, delta: 400 })
 
-    fake.restart()
-    await new Promise((r) => setTimeout(r, 30))
-    const board = new ClientController({ bridge: (() => {
-      const c = new BridgeClient('ws://fake', { createSocket: fake.factory })
-      c.connect()
-      stops.push(() => c.disconnect())
-      return c
-    })(), roomCode: 'ROOM', role: 'board' })
+    setStatus(clients, 'connecting')
+    expect(ann.connection.value).toBe('connecting')
+    host.dispatch({ type: 'adjustScore', id: ann.playerId, delta: 400 })
+    await flush()
+    expect(ann.state.value?.players).toMatchObject([{ name: 'Ann', score: 0 }])
+
+    setStatus(clients, 'open')
+    const board = new ClientController({ bridge: connect(), roomCode: 'ROOM', role: 'board' })
     board.start()
     stops.push(() => board.stop())
     await flush()
-    await flush()
+    expect(ann.connection.value).toBe('open')
     expect(board.state.value?.players).toMatchObject([{ name: 'Ann', score: 400 }])
     expect(ann.state.value?.players).toMatchObject([{ name: 'Ann', score: 400 }])
 
     // A host reload resumes from storage.
     const restored = new HostController({ bridge: host['bridge'], roomCode: 'ROOM', storage: hostStorage })
     expect(restored.state.value.players[0]?.score).toBe(400)
+  })
+
+  it('publishes everything as volatile, so that nothing arrives late after a reconnect', async () => {
+    vi.useFakeTimers()
+    stops.push(() => vi.useRealTimers())
+    const settle = () => vi.advanceTimersByTimeAsync(0)
+    const { clients, host, player } = setup()
+    const ann = player(1)
+    ann.join('Ann')
+    await settle()
+    host.dispatch({ type: 'loadBoard', board, dailyDoubles: [] })
+    host.dispatch({ type: 'startGame', settings: { roundIntro: false } })
+    host.dispatch({ type: 'selectClue', ref: { round: 0, category: 0, clue: 0 } })
+    host.dispatch({ type: 'openBuzzers', target: 0 })
+    await settle()
+    ann.press()
+    ann.react(0)
+    ann.wager('final', 100)
+    ann.finalAnswer('Mars')
+    host.dispatch({ type: 'endRound' })
+    host.dispatch({ type: 'selectClue', ref: { round: 1, category: 0, clue: 0 } })
+    host.dispatch({ type: 'openAnswers', now: Date.now() })
+    await settle()
+    ann.clueAnswer('Titanic')
+    await vi.advanceTimersByTimeAsync(PING_MS)
+
+    // Every type of message there is, so that a new one has to be added here.
+    const published = clients.flatMap((client) => vi.mocked(client.publish).mock.calls)
+    const types = new Set(published.map(([, data]) => (data as Message).type))
+    expect([...types].sort()).toEqual(MessageSchema.options.map((o) => o.shape.type.value).sort())
+    expect(published.filter(([, , options]) => !options?.volatile)).toEqual([])
   })
 
   it('shows player reactions on the board screen, one per second per player, only when allowed', async () => {

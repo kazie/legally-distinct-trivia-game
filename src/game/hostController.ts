@@ -1,5 +1,5 @@
+import type { Bridge } from '@kazie/event-bridge-client'
 import { shallowRef, type ShallowRef } from 'vue'
-import type { BridgeClient } from '@/net/bridgeClient'
 import { decode, encode, type Message, type OutgoingMessage } from '@/net/protocol'
 import { buzzWindowId, createGame, reduce, type Action } from './engine'
 import { toPublicState } from './publicView'
@@ -18,7 +18,7 @@ export interface KeyValueStorage {
 }
 
 export interface HostControllerOptions {
-  bridge: BridgeClient
+  bridge: Bridge
   roomCode: string
   storage?: KeyValueStorage | null
   now?: () => number
@@ -71,7 +71,7 @@ export class HostController {
   readonly state: ShallowRef<GameState>
   readonly canUndo = shallowRef(false)
   private history: GameState[] = []
-  private readonly bridge: BridgeClient
+  private readonly bridge: Bridge
   private readonly topic: string
   private readonly storage: KeyValueStorage | null
   private readonly now: () => number
@@ -221,8 +221,9 @@ export class HostController {
     this.send({ type: 'state', from: 'host', state: toPublicState(this.state.value, this.now()) }, false)
   }
 
+  /** Volatile: after a reconnect everyone gets a fresh snapshot, and an old `buzzers_open` would only confuse. */
   private send(message: OutgoingMessage, echo: boolean) {
-    this.bridge.publish(this.topic, encode(message), { echo })
+    this.bridge.publish(this.topic, encode(message), { echo, volatile: true })
   }
 
   private persist() {

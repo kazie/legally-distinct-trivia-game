@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ConnectionStatus } from '@kazie/event-bridge-client'
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import BoardGrid from '@/components/BoardGrid.vue'
 import ClueExtras from '@/components/ClueExtras.vue'
@@ -21,7 +22,6 @@ import { ANSWER_TIMER_CHOICES, formatLockout, LOCKOUT_CHOICES, normalizeSettings
 import { useWakeLock } from '@/composables/useWakeLock'
 import { ignoreHotkey } from '@/keys'
 import { useBridge } from '@/net/useBridge'
-import type { ConnectionStatus } from '@/net/bridgeClient'
 import { EMOJI_ON_PHONES_KEY, LAST_HOST_ROOM_KEY, SETTINGS_KEY, SHOW_INTRO_KEY, useStorages } from '@/storage'
 
 const props = defineProps<{ room: string }>()
@@ -218,6 +218,7 @@ onMounted(() => {
   local?.setItem(LAST_HOST_ROOM_KEY, props.room)
   host.start()
   offStatus = bridge.onStatus((s) => (connection.value = s))
+  connection.value = bridge.status
   ticker = setInterval(() => (clock.value = Date.now()), 1000)
   window.addEventListener('keydown', onKey)
 })
