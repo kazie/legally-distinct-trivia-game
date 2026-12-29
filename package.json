@@ -24,6 +24,7 @@
   "dependencies": {
     "@fontsource-variable/source-serif-4": "^5.3.2",
     "@fontsource/barlow-condensed": "^5.3.1",
+    "@kazie/event-bridge-client": "github:kazie/event-bridge#v1.0.0",
     "qrcode": "^1.5.4",
     "vue": "^3.5.48",
     "vue-router": "^5.7.6",

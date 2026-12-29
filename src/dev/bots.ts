@@ -1,9 +1,8 @@
+import type { MemoryHub } from '@kazie/event-bridge-client/memory'
 import { watch } from 'vue'
-import { BridgeClient } from '@/net/bridgeClient'
 import { BUZZ_EMOJIS } from '@/game/buzzPad'
 import { ClientController, joinedKey, PLAYER_ID_KEY } from '@/game/clientController'
-import type { FakeBridge } from './fakeBridge'
-import { MemoryStorage } from './fakeBridge'
+import { MemoryStorage } from './memoryStorage'
 
 export interface BotOptions {
   /** Chance (0–1) that the bot buzzes when buzzers open. */
@@ -24,10 +23,9 @@ export function playerStorage(room: string, id: string, name: string): MemorySto
  * A simulated player: keeps its connection alive, buzzes after a random delay, and places
  * wagers/answers when asked. Must be created inside a component setup (uses watchers).
  */
-export function startBot(fake: FakeBridge, room: string, id: string, name: string, options: BotOptions = {}) {
+export function startBot(hub: MemoryHub, room: string, id: string, name: string, options: BotOptions = {}) {
   const { buzzChance = 0.7, reactionMs = [300, 1500] } = options
-  const bridge = new BridgeClient('ws://fake', { createSocket: fake.factory })
-  bridge.connect()
+  const bridge = hub.createClient()
   const bot = new ClientController({ bridge, roomCode: room, role: 'player', storage: playerStorage(room, id, name) })
   bot.start()
   const random = (min: number, max: number) => min + Math.random() * (max - min)
@@ -70,6 +68,6 @@ export function startBot(fake: FakeBridge, room: string, id: string, name: strin
 
   return () => {
     bot.stop()
-    bridge.disconnect()
+    bridge.close()
   }
 }
