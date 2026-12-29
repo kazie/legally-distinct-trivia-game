@@ -449,9 +449,10 @@ describe('host and players over the bridge', () => {
       const { id, attempt } = host.state.value.current!
       host['handle']({ v: PROTOCOL_VERSION, type: 'buzzers_open', from: 'host', clueId: id, attempt }, 1000)
       await flush()
+      // The host is gone first, so Ann's buzz is sent but never reaches it.
+      setStatus(clients.slice(0, 1), 'connecting')
+      expect(ann.press()).toBe('buzzed')
       setStatus(clients, 'connecting')
-      ann.press()
-      expect(ann.hasBuzzed.value).toBe(true)
     }
     expect(host.state.value.current?.status).toBe(status)
 
@@ -463,6 +464,31 @@ describe('host and players over the bridge', () => {
     await flush()
     expect(host.state.value.current?.buzzWinner).toBe(ann.playerId)
     expect(host.state.value.falseStarts).toEqual([])
+  })
+
+  it('lets a player buzz again after pressing while only their phone was offline', async () => {
+    const { clients, host, player } = setup()
+    const ann = player(1)
+    const phone = clients.slice(-1)
+    ann.join('Ann')
+    await flush()
+    host.dispatch({ type: 'loadBoard', board, dailyDoubles: [] })
+    host.dispatch({ type: 'startGame', settings: { roundIntro: false } })
+    host.dispatch({ type: 'selectClue', ref: { round: 0, category: 0, clue: 0 } })
+    host.dispatch({ type: 'openBuzzers', target: 0 })
+    await flush()
+
+    setStatus(phone, 'connecting')
+    expect(ann.press()).toBe('ignored')
+    expect(ann.hasBuzzed.value).toBe(false)
+
+    setStatus(phone, 'open')
+    await flush()
+    expect(host.state.value.current?.status).toBe('open')
+    expect(ann.canBuzz.value).toBe(true)
+    expect(ann.press()).toBe('buzzed')
+    await flush()
+    expect(host.state.value.current?.buzzWinner).toBe(ann.playerId)
   })
 
   it('publishes everything as volatile, so that nothing arrives late after a reconnect', async () => {
