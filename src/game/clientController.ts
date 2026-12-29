@@ -193,7 +193,8 @@ export class ClientController {
    * - Pad: a wrong emoji or any tap before buzzers open blocks this phone for the lockout time.
    * - Button: a press before buzzers open is a false start. It still goes to the host, which takes the
    *   penalty points; this phone blocks itself right away so the feedback is instant.
-   * Presses that can't matter (locked out, someone answering, quick draw still opening…) do nothing.
+   * Presses that can't matter (locked out, someone answering, quick draw still opening…) do nothing, and neither
+   * does a buzz while offline.
    */
   press(emoji?: number): PressResult {
     const cur = this.buzzable.value
@@ -203,8 +204,9 @@ export class ClientController {
     const button = this.settings.value.buzzStyle === 'button'
     const buzz = { type: 'buzz', from: 'player', playerId: this.playerId, clueId: cur.id, attempt: cur.attempt } as const
     if (this.buzzersOpen.value && (button || emoji === cur.target)) {
+      // Offline, the buzz is dropped: leave the button lit, to press again once we're back.
+      if (!this.send(button ? buzz : { ...buzz, emoji })) return 'ignored'
       this.buzzedFor.value = { clueId: cur.id, attempt: cur.attempt }
-      this.send(button ? buzz : { ...buzz, emoji })
       return 'buzzed'
     }
     if (button) {
