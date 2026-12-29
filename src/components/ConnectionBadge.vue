@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { ConnectionStatus } from '@kazie/event-bridge-client'
 
-defineProps<{ status: ConnectionStatus; hostOnline?: boolean | null }>()
+// The default matters: Vue would make a missing boolean `false`, and the host's own badge has no `hostOnline`.
+withDefaults(defineProps<{ status: ConnectionStatus; hostOnline?: boolean | null }>(), { hostOnline: undefined })
 </script>
 
 <template>

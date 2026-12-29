@@ -298,6 +298,11 @@ describe('story harness renders real screens', () => {
     expect(w.text()).toContain('Questions from Open Trivia DB (opentdb.com), CC BY-SA 4.0')
   })
 
+  it('shows the host its own connection', async () => {
+    const w = await render('Lobby', () => [h(HostView, { room: DEMO_ROOM })], false)
+    expect(w.find('.host .pill').text()).toBe('Connected')
+  })
+
   it('lets the host judge from the control panel', async () => {
     const w = await render('Clue: Bob answering', () => [h(HostView, { room: DEMO_ROOM }), h(StoryPlayer, { playerId: BOB })], false)
     const correct = w.findAll('button').find((b) => b.text().startsWith('Correct'))!

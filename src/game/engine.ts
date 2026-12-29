@@ -23,6 +23,8 @@ export type Action =
   | { type: 'openBuzzers'; target: number }
   | { type: 'buzzersOpened'; clueId: string; attempt: number; seq: number; now: number }
   | { type: 'buzz'; playerId: string; clueId: string; attempt: number; seq: number; emoji?: number; now: number }
+  /** The host's connection is back: buzzes and the `buzzers_open` echo may be lost, and the bridge's seq may have restarted. */
+  | { type: 'reconnected'; now: number }
   | { type: 'openPractice'; target: number }
   | { type: 'endIntro' }
   | { type: 'closeBuzzers'; now: number }
@@ -304,6 +306,17 @@ function openWindow(s: GameState, w: BuzzWindow, target: number) {
   if (w === s.current) s.current.buzzOrder = []
 }
 
+function markOpen(s: GameState, w: BuzzWindow, seq: number, now: number) {
+  w.status = 'open'
+  w.openSeq = seq
+  if (w === s.practice) {
+    s.practice.openedAt = now
+  } else {
+    s.current!.openedAt = now
+    resumeReveal(s.current!.reveal, now)
+  }
+}
+
 /** The id `buzzers_open` and `buzz` messages use for the buzzers in play: the practice during the intro, or the clue on screen. */
 export function buzzWindowId(s: GameState): string | null {
   if (s.phase === 'intro') return s.practice ? PRACTICE_ID : null
@@ -519,14 +532,20 @@ function apply(s: GameState, cur: CurrentClue | null, action: Action): boolean {
     case 'buzzersOpened': {
       const w = windowFor(s, action.clueId)
       if (w?.status !== 'opening' || w.attempt !== action.attempt) return false
-      w.status = 'open'
-      w.openSeq = action.seq
-      if (w === s.practice) {
-        s.practice.openedAt = action.now
-      } else {
-        cur!.openedAt = action.now
-        resumeReveal(cur!.reveal, action.now)
-      }
+      markOpen(s, w, action.seq, action.now)
+      return true
+    }
+
+    case 'reconnected': {
+      const id = buzzWindowId(s)
+      const w = id === null ? null : windowFor(s, id)
+      if (w?.status !== 'opening' && w?.status !== 'open') return false
+      // A new attempt, so that phones whose buzz got lost can press again. Every buzz for it is sent from now on,
+      // so any seq will do.
+      if (w.status === 'opening') markOpen(s, w, 0, action.now)
+      s.buzzRound += 1
+      w.attempt = s.buzzRound
+      w.openSeq = 0
       return true
     }
 

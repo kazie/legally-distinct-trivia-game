@@ -6,7 +6,7 @@ import { validateBoard, type Board } from '@/content/schema'
 import { HostController, hostStorageKey } from '@/game/hostController'
 import { ClientController, PING_MS } from '@/game/clientController'
 import { DEFAULT_SETTINGS } from '@/game/settings'
-import { encode, MessageSchema, type Message } from '@/net/protocol'
+import { encode, MessageSchema, PROTOCOL_VERSION, type Message } from '@/net/protocol'
 import { roomTopic } from '@/game/roomCode'
 import { MemoryStorage, flush } from '@/dev/memoryStorage'
 
@@ -430,6 +430,39 @@ describe('host and players over the bridge', () => {
     // A host reload resumes from storage.
     const restored = new HostController({ bridge: host['bridge'], roomCode: 'ROOM', storage: hostStorage })
     expect(restored.state.value.players[0]?.score).toBe(400)
+  })
+
+  it.each(['open', 'opening'] as const)('lets everyone buzz again when the bridge restarts while buzzers are %s', async (status) => {
+    const { clients, host, player } = setup()
+    const [ann, bob] = [player(1), player(2)]
+    ann.join('Ann')
+    bob.join('Bob')
+    await flush()
+    host.dispatch({ type: 'loadBoard', board, dailyDoubles: [] })
+    host.dispatch({ type: 'startGame', settings: { roundIntro: false } })
+    host.dispatch({ type: 'selectClue', ref: { round: 0, category: 0, clue: 0 } })
+    await flush()
+    // MemoryHub's seq can't restart, so tell the host about an opening far ahead of it instead.
+    if (status === 'opening') setStatus(clients, 'connecting')
+    host.dispatch({ type: 'openBuzzers', target: 0 })
+    if (status === 'open') {
+      const { id, attempt } = host.state.value.current!
+      host['handle']({ v: PROTOCOL_VERSION, type: 'buzzers_open', from: 'host', clueId: id, attempt }, 1000)
+      await flush()
+      setStatus(clients, 'connecting')
+      ann.press()
+      expect(ann.hasBuzzed.value).toBe(true)
+    }
+    expect(host.state.value.current?.status).toBe(status)
+
+    setStatus(clients, 'open')
+    await flush()
+    expect(host.state.value.current?.status).toBe('open')
+    expect([ann.canBuzz.value, bob.canBuzz.value]).toEqual([true, true])
+    ann.press()
+    await flush()
+    expect(host.state.value.current?.buzzWinner).toBe(ann.playerId)
+    expect(host.state.value.falseStarts).toEqual([])
   })
 
   it('publishes everything as volatile, so that nothing arrives late after a reconnect', async () => {

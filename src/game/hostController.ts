@@ -92,7 +92,9 @@ export class HostController {
     this.cleanups.push(this.bridge.subscribe(this.topic, (data, seq) => this.receive(data, seq)))
     this.cleanups.push(
       this.bridge.onStatus((status) => {
-        if (status === 'open') this.broadcast()
+        if (status !== 'open') return
+        this.apply({ type: 'reconnected', now: this.now() }, false)
+        this.broadcast()
       }),
     )
     this.heartbeat = setInterval(() => this.broadcast(), this.heartbeatMs)
