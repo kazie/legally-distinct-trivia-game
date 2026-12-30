@@ -189,8 +189,8 @@ importers:
         specifier: ^6.0.1
         version: 6.0.1
       '@fontsource/barlow-condensed':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.1
+        version: 6.0.1
       '@kazie/event-bridge-client':
         specifier: github:kazie/event-bridge#v1.0.0
         version: https://codeload.github.com/kazie/event-bridge/tar.gz/dfaabc7f3b311d70ef94a302aa263377e526a143
@@ -687,8 +687,8 @@ packages:
   '@fontsource-variable/source-serif-4@6.0.1':
     resolution: {integrity: sha512-+LXvXcLgNWzHAucVg1A5Xf8v0Spq46JuVbHgyUxX6nisf1rdz2oFjdLKznTJWewmmV8D8qF6Hf+mAJVNA7b4eQ==}
 
-  '@fontsource/barlow-condensed@5.3.1':
-    resolution: {integrity: sha512-SEowCWoitdlMlYn4zSME7DcmpLwU5KFOnoyetqwJ7FowreqvUlBVIF1vD4csKU8zEcRMOlcE8yBmf0nuJKXBrg==}
+  '@fontsource/barlow-condensed@6.0.1':
+    resolution: {integrity: sha512-2eKw+wCV5bSfDEVaI2PRiNUD9Lyw3JaJgaINs9/wZ6QsEBUMx8If1WvwVH8SbFKqjVYEuuGNRnJiTsNQDeLAoA==}
 
   '@histoire/app@1.0.0-beta.7':
     resolution: {integrity: sha512-iVuAxnX6s9+415qYco1IeKVx7HM5qsju83xBOTOegbBb1gORrmRLX04jlEpnwSMnrOBsyOGzyD2GG3Y3ifJkIw==}
@@ -3071,7 +3071,7 @@ snapshots:
 
   '@fontsource-variable/source-serif-4@6.0.1': {}
 
-  '@fontsource/barlow-condensed@5.3.1': {}
+  '@fontsource/barlow-condensed@6.0.1': {}
 
   '@histoire/app@1.0.0-beta.7(typescript@6.0.3)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.16))(vue@3.5.48(typescript@6.0.3))':
     dependencies:
