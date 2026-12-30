@@ -6,6 +6,7 @@
 import { MemoryHub } from '@kazie/event-bridge-client/memory'
 import { onUnmounted } from 'vue'
 import { HostController, hostStorageKey } from '@/game/hostController'
+import { roomTopic } from '@/game/roomCode'
 import { provideBridge } from '@/net/useBridge'
 import { provideStorages } from '@/storage'
 import { startBot, type BotOptions } from './bots'
@@ -43,9 +44,15 @@ if (props.headlessHost) {
   cleanups.push(() => clearTimeout(timer), () => host.stop(), () => bridge.close())
 }
 
-for (const id of props.bots) {
-  const player = PLAYERS.find((p) => p.id === id)
-  if (player) cleanups.push(startBot(hub, DEMO_ROOM, player.id, player.name, props.botOptions))
+for (const { id, name } of PLAYERS) {
+  if (props.bots.includes(id)) {
+    cleanups.push(startBot(hub, DEMO_ROOM, id, name, props.botOptions))
+    continue
+  }
+  // Players without a phone in the story show as connected too.
+  const bridge = hub.createClient()
+  bridge.join(roomTopic(DEMO_ROOM), { id })
+  cleanups.push(() => bridge.close())
 }
 
 onUnmounted(() => cleanups.forEach((fn) => fn()))

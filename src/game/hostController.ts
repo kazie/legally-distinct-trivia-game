@@ -1,14 +1,15 @@
-import type { Bridge } from '@kazie/event-bridge-client'
+import type { Bridge, Room } from '@kazie/event-bridge-client'
 import { shallowRef, type ShallowRef } from 'vue'
-import { decode, encode, type Message, type OutgoingMessage } from '@/net/protocol'
+import { decode, encode, encodeState } from '@/net/protocol'
 import { buzzWindowId, createGame, reduce, type Action } from './engine'
 import { toPublicState } from './publicView'
 import { pauseReveal } from './reveal'
-import { roomTopic } from './roomCode'
+import { HOST_ID, roomTopic } from './roomCode'
 import { LOCKOUT_CHOICES, normalizeSettings } from './settings'
 import type { CurrentClue, GameState } from './types'
 
-export const HEARTBEAT_MS = 3000
+/** How long to wait before sharing the state again after the bridge refused it, or someone replaced it. */
+const RETRY_MS = 3000
 const HISTORY_LIMIT = 50
 
 export interface KeyValueStorage {
@@ -21,21 +22,21 @@ export interface HostControllerOptions {
   bridge: Bridge
   roomCode: string
   storage?: KeyValueStorage | null
-  now?: () => number
-  heartbeatMs?: number
 }
 
 /**
  * Buzzers can't stay opening or open when the host steps back (undo) or reloads: the `buzzers_open` echo
  * already came or never will, and buzzes may have raced it. Close them so the host reopens explicitly.
  */
-function settleBuzzers(s: GameState, now: number): GameState {
-  if (s.current?.status === 'opening' || s.current?.status === 'open') {
-    s.current.status = 'closed'
-    pauseReveal(s.current.reveal, now)
-  }
+function settleBuzzers(s: GameState): GameState {
+  if (s.current?.status === 'opening' || s.current?.status === 'open') s.current.status = 'closed'
   if (s.practice) s.practice.status = 'reading'
   return s
+}
+
+/** Goes with `settleBuzzers`, but needs the bridge's clock, which a restored game only has once the room is ready. */
+function pauseClosedReveal(s: GameState, now: number) {
+  if (s.current?.status === 'closed') pauseReveal(s.current.reveal, now)
 }
 
 /**
@@ -65,47 +66,53 @@ export function hostStorageKey(roomCode: string): string {
 
 /**
  * The host tab is the game server: it owns the full GameState (answers included), applies player intents
- * received through the bridge, persists itself to storage and broadcasts a public snapshot.
+ * received through the bridge, persists itself to storage and shares a public version as the room's state.
  */
 export class HostController {
   readonly state: ShallowRef<GameState>
   readonly canUndo = shallowRef(false)
+  /** Everyone in the bridge's room, players by their id. */
+  readonly online = shallowRef<ReadonlySet<string>>(new Set())
   private history: GameState[] = []
   private readonly bridge: Bridge
   private readonly topic: string
   private readonly storage: KeyValueStorage | null
-  private readonly now: () => number
-  private readonly heartbeatMs: number
-  private heartbeat: ReturnType<typeof setInterval> | null = null
-  private cleanups: (() => void)[] = []
+  private room: Room | null = null
+  private offStatus: (() => void) | null = null
+  /** To leave `online` alone when only the state has changed: the whole host view depends on it. */
+  private lastMembers: Room['members'] = []
+  private wasReady = false
+  /** The state we last shared, as JSON. */
+  private shared = ''
+  private retry: ReturnType<typeof setTimeout> | undefined
 
   constructor(options: HostControllerOptions) {
     this.bridge = options.bridge
     this.topic = roomTopic(options.roomCode)
     this.storage = options.storage ?? null
-    this.now = options.now ?? Date.now
-    this.heartbeatMs = options.heartbeatMs ?? HEARTBEAT_MS
     this.state = shallowRef(this.restore(options.roomCode) ?? createGame(options.roomCode))
   }
 
   start(): void {
-    this.cleanups.push(this.bridge.subscribe(this.topic, (data, seq) => this.receive(data, seq)))
-    this.cleanups.push(
-      this.bridge.onStatus((status) => {
-        if (status !== 'open') return
-        this.apply({ type: 'reconnected', now: this.now() }, false)
-        this.broadcast()
-      }),
-    )
-    this.heartbeat = setInterval(() => this.broadcast(), this.heartbeatMs)
-    this.broadcast()
+    const room = this.bridge.join(this.topic, { id: HOST_ID })
+    this.room = room
+    room.onMessage((data, seq) => this.receive(data, seq))
+    room.onChange(() => this.follow(room))
+    // Only for a new connection: when we merely slept, `ready` changes too, but nothing got lost.
+    this.offStatus = this.bridge.onStatus((status) => {
+      if (status === 'open') this.apply({ type: 'reconnected', now: this.now() })
+    })
+    room.onStateRefused(() => this.shareLater())
   }
 
   stop(): void {
-    if (this.heartbeat) clearInterval(this.heartbeat)
-    this.heartbeat = null
-    this.cleanups.forEach((fn) => fn())
-    this.cleanups = []
+    clearTimeout(this.retry)
+    this.retry = undefined
+    this.offStatus?.()
+    this.offStatus = null
+    this.room?.leave()
+    this.room = null
+    this.wasReady = false
   }
 
   /** Applies a host action. Returns whether anything changed. */
@@ -123,7 +130,8 @@ export class HostController {
     if (opened) {
       // Buzzers only count as open once this message comes back from the bridge with its seq;
       // buzzes with a higher seq on the same topic are guaranteed to have been sent after it.
-      this.send({ type: 'buzzers_open', from: 'host', clueId: opened, attempt: after.buzzRound }, true)
+      // Volatile: an old one would only confuse after a reconnect.
+      this.room?.send(encode({ type: 'buzzers_open', from: 'host', clueId: opened, attempt: after.buzzRound }), { volatile: true })
     }
     return true
   }
@@ -132,7 +140,8 @@ export class HostController {
     const popped = this.history.pop()
     this.canUndo.value = this.history.length > 0
     if (!popped) return
-    const previous = keepFalseStarts(this.state.value, settleBuzzers(structuredClone(popped), this.now()))
+    const previous = keepFalseStarts(this.state.value, settleBuzzers(structuredClone(popped)))
+    pauseClosedReveal(previous, this.now())
     // Players remember which attempts they buzzed in, so the next opening must not reuse a number.
     previous.buzzRound = this.state.value.buzzRound
     this.commit(previous)
@@ -146,33 +155,39 @@ export class HostController {
   private commit(next: GameState) {
     this.state.value = next
     this.persist()
-    this.broadcast()
+    this.share()
+  }
+
+  private follow(room: Room) {
+    if (room.members !== this.lastMembers) {
+      this.lastMembers = room.members
+      this.online.value = new Set(room.members.map((member) => member.id))
+    }
+    const isBack = room.ready && !this.wasReady
+    this.wasReady = room.ready
+    // Whatever state the room has, ours is the right one.
+    if (isBack) {
+      const state = structuredClone(this.state.value)
+      pauseClosedReveal(state, this.now())
+      this.commit(state)
+    } else if (room.ready && !room.pending && JSON.stringify(room.state) !== this.shared) {
+      // Not at once, or two host tabs would outdo each other without end.
+      this.shareLater()
+    }
   }
 
   private receive(data: unknown, seq: number) {
     const message = decode(data)
     if (!message) return
-    this.handle(message, seq)
-  }
-
-  private handle(message: Message, seq: number) {
     const now = this.now()
     switch (message.type) {
       case 'buzzers_open':
         this.apply({ type: 'buzzersOpened', clueId: message.clueId, attempt: message.attempt, seq, now })
         return
-      case 'hello':
-        if (message.playerId) this.apply({ type: 'playerSeen', id: message.playerId, now }, false)
-        this.broadcast()
-        return
-      case 'ping':
-        this.apply({ type: 'playerSeen', id: message.playerId, now }, false)
-        return
       case 'join':
-        this.apply({ type: 'playerJoined', id: message.playerId, name: message.name, now })
+        this.apply({ type: 'playerJoined', id: message.playerId, name: message.name })
         return
       case 'buzz':
-        this.markSeen(message.playerId, now)
         this.apply({
           type: 'buzz',
           playerId: message.playerId,
@@ -184,7 +199,6 @@ export class HostController {
         })
         return
       case 'wager':
-        this.markSeen(message.playerId, now)
         this.apply(
           message.kind === 'daily'
             ? { type: 'setDdWager', id: message.playerId, amount: message.amount }
@@ -192,40 +206,40 @@ export class HostController {
         )
         return
       case 'final_answer':
-        this.markSeen(message.playerId, now)
         this.apply({ type: 'setFinalAnswer', id: message.playerId, text: message.text, now })
         return
       case 'clue_answer':
-        this.markSeen(message.playerId, now)
         this.apply({ type: 'setClueAnswer', id: message.playerId, clueId: message.clueId, text: message.text, number: message.number, now })
         return
-      case 'state':
       case 'react':
         return
     }
   }
 
   /** Applies an action caused by a remote message; these are never undo steps of their own. */
-  private apply(action: Action, broadcast = true) {
-    const before = this.state.value
-    const after = reduce(before, action)
-    if (after === before) return
-    this.state.value = after
-    this.persist()
-    if (broadcast) this.broadcast()
+  private apply(action: Action) {
+    const after = reduce(this.state.value, action)
+    if (after !== this.state.value) this.commit(after)
   }
 
-  private markSeen(playerId: string, now: number) {
-    this.apply({ type: 'playerSeen', id: playerId, now }, false)
+  /** Nothing to do while the room isn't ready: `follow` shares the state once it is. */
+  private share() {
+    if (!this.room?.ready) return
+    const state = encodeState(toPublicState(this.state.value))
+    this.shared = JSON.stringify(state)
+    this.room.setState(state)
   }
 
-  private broadcast() {
-    this.send({ type: 'state', from: 'host', state: toPublicState(this.state.value, this.now()) }, false)
+  private shareLater() {
+    this.retry ??= setTimeout(() => {
+      this.retry = undefined
+      this.share()
+    }, RETRY_MS)
   }
 
-  /** Volatile: after a reconnect everyone gets a fresh snapshot, and an old `buzzers_open` would only confuse. */
-  private send(message: OutgoingMessage, echo: boolean) {
-    this.bridge.publish(this.topic, encode(message), { echo, volatile: true })
+  /** The bridge's clock, which every screen shares. */
+  private now(): number {
+    return this.bridge.now()
   }
 
   private persist() {
@@ -273,7 +287,7 @@ export class HostController {
       }
       if (saved.practice) saved.practice.lockedUntil ??= {}
       // Buzzes that raced a reload are gone.
-      return settleBuzzers(saved, this.now())
+      return settleBuzzers(saved)
     } catch {
       return null
     }

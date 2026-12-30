@@ -6,8 +6,6 @@ export interface Player {
   id: string
   name: string
   score: number
-  /** Host clock time of the last message from this player. */
-  lastSeenAt: number
 }
 
 export interface ClueRef {
@@ -38,7 +36,7 @@ export type ClueStatus = 'dd_wager' | 'reading' | 'opening' | 'open' | 'answerin
 export interface ClueAnswer {
   text?: string
   number?: number
-  /** Host time it arrived; the earliest right one gets control. */
+  /** Time (bridge's clock) it arrived; the earliest right one gets control. */
   at: number
 }
 
@@ -51,7 +49,7 @@ export interface BuzzWindow {
   openSeq: number | null
   /** Index into BUZZ_EMOJIS that players must tap to buzz in this attempt. */
   target: number | null
-  /** Host clock time until which a player can't buzz, after a false start. */
+  /** Time (bridge's clock) until which a player can't buzz, after a false start. */
   lockedUntil: Record<string, number>
 }
 
@@ -116,13 +114,13 @@ export interface CurrentClue extends BuzzWindow {
   ddWager: number | null
   /** A picture clue that sharpens while buzzers are open, or null. */
   reveal: BlurReveal | null
-  /** Host time the buzzers of the current attempt opened. */
+  /** Time (bridge's clock) the buzzers of the current attempt opened. */
   openedAt: number | null
   /** The winner of the current attempt and up to two runner-ups who pressed right behind. */
   buzzOrder: BuzzTime[]
   attempts: Attempt[]
   photoFinish: PhotoFinish | null
-  /** Host time the answer timer runs out: while someone answers (with the timer on), or while collecting answers. */
+  /** Time (bridge's clock) the answer timer runs out: while someone answers (with the timer on), or while collecting answers. */
   answerEndsAt: number | null
   kind: ClueKind
   /** All-play and closest clues: answers by player. */
@@ -146,7 +144,7 @@ export interface FinalState {
 /** A practice buzz during the intro: same emoji pad, no points. */
 export interface Practice extends BuzzWindow {
   status: 'reading' | 'opening' | 'open'
-  /** Host clock time the buzzers opened, for reaction times. */
+  /** Time (bridge's clock) the buzzers opened, for reaction times. */
   openedAt: number
   /** Players who tapped the right emoji, fastest first. */
   hits: PracticeHit[]
@@ -191,7 +189,7 @@ export interface GameState {
 
 export interface Pause {
   message: string
-  /** Host time the break is planned to end; null for no timer. */
+  /** Time (bridge's clock) the break is planned to end; null for no timer. */
   until: number | null
 }
 
@@ -290,7 +288,6 @@ export interface PublicPlayer {
   id: string
   name: string
   score: number
-  connected: boolean
   /** Clues won in a row. */
   streak: number
 }
@@ -340,5 +337,4 @@ export interface PublicState {
   gameOver: GameOver | null
   pause: Pause | null
   settings: GameSettings
-  hostTime: number
 }

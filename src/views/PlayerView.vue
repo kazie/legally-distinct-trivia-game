@@ -26,6 +26,7 @@ const {
   state,
   me,
   connection,
+  online,
   hostOnline,
   joinedName,
   canBuzz,
@@ -449,7 +450,7 @@ onUnmounted(() => {
         </button>
       </div>
 
-      <Scoreboard class="scores" :players="state.players" :control="state.control" :me="client.playerId" sorted />
+      <Scoreboard class="scores" :players="state.players" :online="online" :control="state.control" :me="client.playerId" sorted />
     </template>
   </main>
 </template>

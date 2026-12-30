@@ -1,17 +1,13 @@
-import type { Bridge, ConnectionStatus } from '@kazie/event-bridge-client'
+import type { Bridge, ConnectionStatus, Room } from '@kazie/event-bridge-client'
 import { computed, ref, shallowRef } from 'vue'
-import { decode, encode, type OutgoingMessage } from '@/net/protocol'
+import { decode, decodeState, encode, type OutgoingMessage } from '@/net/protocol'
 import { PRACTICE_ID } from './engine'
 import type { KeyValueStorage } from './hostController'
 import { MAX_REACTIONS, REACTION_INTERVAL_MS, REACTION_SHOW_MS, type FloatingReaction } from './reactions'
 import { liveClueValue, revealProgress } from './reveal'
-import { roomTopic } from './roomCode'
+import { HOST_ID, roomTopic } from './roomCode'
 import { DEFAULT_SETTINGS } from './settings'
 import type { PracticeHit, PublicCurrentClue, PublicState } from './types'
-
-export const PING_MS = 5000
-/** Without a state snapshot for this long the host is shown as offline (host heartbeats every 3 s). */
-export const HOST_TIMEOUT_MS = 8000
 
 export type ClientRole = 'player' | 'board'
 
@@ -23,7 +19,6 @@ export interface ClientControllerOptions {
   roomCode: string
   role: ClientRole
   storage?: KeyValueStorage | null
-  now?: () => number
   createId?: () => string
 }
 
@@ -42,11 +37,11 @@ export class ClientController {
   readonly connection = ref<ConnectionStatus>('closed')
   /** Name this device joined with in this room, if any. */
   readonly joinedName = ref<string | null>(null)
+  /** The bridge's clock, which every screen and the host share. */
   readonly clock = ref(0)
-  /** Host clock minus local clock, to show the host's timers correctly. */
-  readonly clockOffset = ref(0)
-  private readonly lastStateAt = ref(0)
-  /** Set from the `buzzers_open` message so the button lights up without waiting for the next snapshot. */
+  /** Everyone in the bridge's room, players by their id. */
+  readonly online = shallowRef<ReadonlySet<string>>(new Set())
+  /** Set from the `buzzers_open` message so the button lights up without waiting for the next state. */
   private readonly openedLocally = shallowRef<{ clueId: string; attempt: number } | null>(null)
   private readonly buzzedFor = shallowRef<{ clueId: string; attempt: number } | null>(null)
   /** True for the configured lockout after tapping the wrong emoji or pressing before buzzers open. */
@@ -62,28 +57,29 @@ export class ClientController {
   private readonly bridge: Bridge
   private readonly topic: string
   private readonly storage: KeyValueStorage | null
-  private readonly now: () => number
-  private timers: ReturnType<typeof setInterval>[] = []
+  private room: Room | null = null
+  /** The room's state as we last saw it. */
+  private lastState: unknown = null
+  private readonly isOtherVersion = ref(false)
   private cleanups: (() => void)[] = []
   private wasListed = false
 
-  readonly hostOnline = computed(() => this.lastStateAt.value > 0 && this.clock.value - this.lastStateAt.value < HOST_TIMEOUT_MS)
+  /** A host on another version of the app is as good as away: we can't follow its game. */
+  readonly hostOnline = computed(() => this.online.value.has(HOST_ID) && !this.isOtherVersion.value)
   readonly me = computed(() => this.state.value?.players.find((p) => p.id === this.playerId) ?? null)
   readonly buzzWinnerName = computed(() => this.nameOf(this.state.value?.current?.buzzWinner ?? null))
   readonly settings = computed(() => this.state.value?.settings ?? DEFAULT_SETTINGS)
-  /** The host's clock, as far as this device can tell. */
-  readonly hostClock = computed(() => this.clock.value + this.clockOffset.value)
 
   /** How sharp a blur-reveal picture on the clue is right now (0–1), or null when there's none. */
   readonly revealProgress = computed(() => {
     const reveal = this.state.value?.current?.reveal
-    return reveal ? revealProgress(reveal, this.hostClock.value) : null
+    return reveal ? revealProgress(reveal, this.clock.value) : null
   })
 
   /** What the clue is worth right now: it drops while a shrinking blur reveal sharpens. */
   readonly clueValue = computed(() => {
     const cur = this.state.value?.current
-    return cur ? liveClueValue(cur, this.hostClock.value) : 0
+    return cur ? liveClueValue(cur, this.clock.value) : 0
   })
 
   readonly buzzable = computed((): Buzzable | null => {
@@ -139,38 +135,30 @@ export class ClientController {
     this.role = options.role
     this.topic = roomTopic(options.roomCode)
     this.storage = options.storage ?? null
-    this.now = options.now ?? Date.now
     this.clock.value = this.now()
     this.playerId = this.loadPlayerId(options.createId ?? (() => crypto.randomUUID()))
     this.joinedName.value = this.read(joinedKey(this.roomCode))
   }
 
   start(): void {
-    this.cleanups.push(this.bridge.subscribe(this.topic, (data) => this.receive(data)))
-    const onStatus = (status: ConnectionStatus) => {
-      this.connection.value = status
-      if (status === 'open') this.greet()
-    }
-    this.cleanups.push(this.bridge.onStatus(onStatus))
-    onStatus(this.bridge.status)
-    this.timers.push(setInterval(() => (this.clock.value = this.now()), 250))
-    if (this.role === 'player') {
-      this.timers.push(
-        setInterval(() => {
-          if (this.joinedName.value) this.send({ type: 'ping', from: 'player', playerId: this.playerId })
-        }, PING_MS),
-      )
-    }
+    const room = this.bridge.join(this.topic, { id: this.playerId })
+    this.room = room
+    room.onMessage((data) => this.receive(data))
+    room.onChange(() => this.follow(room))
+    this.cleanups.push(this.bridge.onStatus((status) => (this.connection.value = status)))
+    this.connection.value = this.bridge.status
+    const ticker = setInterval(() => (this.clock.value = this.now()), 250)
+    this.cleanups.push(() => clearInterval(ticker))
   }
 
   stop(): void {
     if (this.stunTimer) clearTimeout(this.stunTimer)
     this.stunTimer = null
     this.stunned.value = false
-    this.timers.forEach(clearInterval)
-    this.timers = []
     this.cleanups.forEach((fn) => fn())
     this.cleanups = []
+    this.room?.leave()
+    this.room = null
   }
 
   join(name: string): void {
@@ -178,7 +166,7 @@ export class ClientController {
     if (!trimmed) return
     this.joinedName.value = trimmed
     this.write(joinedKey(this.roomCode), trimmed)
-    this.send({ type: 'join', from: 'player', playerId: this.playerId, name: trimmed })
+    this.askToJoin(trimmed)
   }
 
   leave(): void {
@@ -265,10 +253,10 @@ export class ClientController {
     return this.state.value?.players.find((p) => p.id === playerId)?.name ?? null
   }
 
-  /** Milliseconds left until a host-clock deadline. */
-  remainingMs(hostDeadline: number | null): number | null {
-    if (hostDeadline === null) return null
-    return Math.max(0, hostDeadline - this.hostClock.value)
+  /** Milliseconds left until a deadline on the shared clock. */
+  remainingMs(deadline: number | null): number | null {
+    if (deadline === null) return null
+    return Math.max(0, deadline - this.clock.value)
   }
 
   private stun() {
@@ -282,12 +270,32 @@ export class ClientController {
     }, ms)
   }
 
-  private greet() {
-    this.send({ type: 'hello', from: this.role, playerId: this.role === 'player' ? this.playerId : undefined })
-    // Rejoin after reconnects or a host reload so the host (re)learns our name.
-    if (this.role === 'player' && this.joinedName.value) {
-      this.send({ type: 'join', from: 'player', playerId: this.playerId, name: this.joinedName.value })
-    }
+  private follow(room: Room) {
+    this.online.value = new Set(room.members.map((member) => member.id))
+    if (room.state === this.lastState) return
+    this.lastState = room.state
+    const state = decodeState(room.state)
+    this.isOtherVersion.value = room.state !== null && !state
+    if (!state) return
+    this.state.value = state
+    this.clock.value = this.now()
+
+    if (this.role !== 'player' || !this.joinedName.value) return
+    const listed = state.players.some((p) => p.id === this.playerId)
+    // Kicked by the host: back to the join form instead of silently rejoining.
+    if (this.wasListed && !listed) return this.leave()
+    this.wasListed = listed
+    // The host didn't get our `join`: it was away, or we were.
+    if (!listed) this.askToJoin(this.joinedName.value)
+  }
+
+  private askToJoin(name: string) {
+    this.send({ type: 'join', from: 'player', playerId: this.playerId, name })
+  }
+
+  /** The bridge's clock. */
+  private now(): number {
+    return this.bridge.now()
   }
 
   private receive(data: unknown) {
@@ -297,26 +305,12 @@ export class ClientController {
       this.openedLocally.value = { clueId: message.clueId, attempt: message.attempt }
       return
     }
-    if (message.type === 'react') return this.showReaction(message.playerId, message.emoji)
-    if (message.type !== 'state' || message.state.roomCode !== this.roomCode) return
-    const state = message.state as unknown as PublicState
-    const now = this.now()
-    this.state.value = state
-    this.lastStateAt.value = now
-    this.clock.value = now
-    this.clockOffset.value = state.hostTime - now
-
-    if (this.role === 'player' && this.joinedName.value) {
-      const listed = state.players.some((p) => p.id === this.playerId)
-      // Kicked by the host: back to the join form instead of silently rejoining.
-      if (this.wasListed && !listed) this.leave()
-      else this.wasListed = listed
-    }
+    if (message.type === 'react') this.showReaction(message.playerId, message.emoji)
   }
 
   /** Volatile: a buzz that arrives late, after a reconnect, is worse than one that never does. */
   private send(message: OutgoingMessage): boolean {
-    return this.bridge.publish(this.topic, encode(message), { echo: false, volatile: true })
+    return this.room?.send(encode(message), { echo: false, volatile: true }) ?? false
   }
 
   private loadPlayerId(createId: () => string): string {

@@ -3,10 +3,10 @@ import { reactive } from 'vue'
 import Scoreboard from './Scoreboard.vue'
 
 const players = reactive([
-  { id: 'a', name: 'Ann', score: 2400, connected: true, streak: 3 },
-  { id: 'b', name: 'Bob', score: 600, connected: true, streak: 0 },
-  { id: 'c', name: 'Cid', score: -400, connected: false, streak: 0 },
-  { id: 'd', name: 'Dagny with a really long name', score: 0, connected: true, streak: 1 },
+  { id: 'a', name: 'Ann', score: 2400, streak: 3 },
+  { id: 'b', name: 'Bob', score: 600, streak: 0 },
+  { id: 'c', name: 'Cid', score: -400, streak: 0 },
+  { id: 'd', name: 'Dagny with a really long name', score: 0, streak: 1 },
 ])
 const state = reactive({ control: 'a', highlight: 'b', sorted: false })
 </script>
@@ -19,6 +19,6 @@ const state = reactive({ control: 'a', highlight: 'b', sorted: false })
       <HstCheckbox v-model="state.sorted" title="Sorted" />
       <HstJson v-model="players" title="Players" />
     </template>
-    <Scoreboard :players="players" :control="state.control" :highlight="state.highlight" :sorted="state.sorted" me="d" />
+    <Scoreboard :players="players" :online="new Set(['a', 'b', 'd'])" :control="state.control" :highlight="state.highlight" :sorted="state.sorted" me="d" />
   </Story>
 </template>

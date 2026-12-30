@@ -3,11 +3,8 @@ import { clueId, clueOf, ddMaxWager, falseStartsOn } from './engine'
 import { awards, ranking, streaks } from './stats'
 import type { BuzzWindow, GameState, PublicCurrentClue, PublicFinal, PublicPractice, PublicState } from './types'
 
-/** A player counts as connected if the host heard from them this recently. */
-export const PLAYER_TIMEOUT_MS = 12_000
-
 /** Strips everything players must not see yet (answers, notes, other players' final responses). */
-export function toPublicState(state: GameState, now: number): PublicState {
+export function toPublicState(state: GameState): PublicState {
   const board = state.board
   const round = board?.rounds[state.round]
   const streak = streaks(state.history).current
@@ -42,7 +39,6 @@ export function toPublicState(state: GameState, now: number): PublicState {
       id: p.id,
       name: p.name,
       score: p.score,
-      connected: now - p.lastSeenAt < PLAYER_TIMEOUT_MS,
       streak: streak[p.id] ?? 0,
     })),
     control: state.control,
@@ -55,7 +51,6 @@ export function toPublicState(state: GameState, now: number): PublicState {
         ? { ranking: ranking(state.players, state.tiebreak?.winner), awards: awards(state) }
         : null,
     settings: state.settings,
-    hostTime: now,
   }
 }
 

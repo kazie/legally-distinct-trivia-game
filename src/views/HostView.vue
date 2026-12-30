@@ -31,8 +31,9 @@ const { local } = useStorages()
 const host = new HostController({ bridge, roomCode: props.room, storage: local })
 const game = host.state
 const connection = ref<ConnectionStatus>('closed')
-const clock = ref(Date.now())
-const pub = computed(() => toPublicState(game.value, clock.value))
+/** The bridge's clock, which every screen shares. */
+const clock = ref(bridge.now())
+const pub = computed(() => toPublicState(game.value))
 
 const boards = shallowRef<BoardEntry[]>(allBoards())
 /** While an instant board is being made: the picker is locked so it doesn't replace a board picked meanwhile. */
@@ -86,7 +87,7 @@ const clueMatches = computed(() =>
 )
 const wrongCost = computed(() => (cur.value ? wrongAnswerPoints(game.value.settings, cur.value.value, cur.value.dailyDouble) : 0))
 const nameOf = (id: string | null | undefined) => game.value.players.find((p) => p.id === id)?.name ?? '—'
-const connectedIds = computed(() => new Set(pub.value.players.filter((p) => p.connected).map((p) => p.id)))
+const { online } = host
 const judgingId = computed(() => final.value?.order[final.value.index] ?? null)
 const practice = computed(() => game.value.practice)
 /** Heads-ups for the board the game actually holds (only shown in the lobby, so only linted there). */
@@ -178,7 +179,7 @@ const canPause = computed(() => (game.value.phase === 'board' || game.value.phas
 
 function togglePause() {
   if (game.value.pause) return act({ type: 'resume' })
-  const until = pauseMinutes.value ? Date.now() + pauseMinutes.value * 60_000 : null
+  const until = pauseMinutes.value ? bridge.now() + pauseMinutes.value * 60_000 : null
   act({ type: 'pause', message: pauseMessage.value, until })
 }
 
@@ -200,7 +201,7 @@ function onKey(event: KeyboardEvent) {
     return event.preventDefault()
   }
   if (!c) return
-  if (c.kind !== 'buzz' && key === ' ' && c.status === 'reading') act({ type: 'openAnswers', now: Date.now() })
+  if (c.kind !== 'buzz' && key === ' ' && c.status === 'reading') act({ type: 'openAnswers', now: bridge.now() })
   else if (key === ' ' && c.status === 'collecting') act({ type: 'closeAnswers' })
   else if (key === 'enter' && c.status === 'judging') act({ type: 'finishJudging' })
   else if ((key === ' ' || key === 'b') && (c.status === 'reading' || c.status === 'closed')) act({ type: 'openBuzzers', target: nextTarget() })
@@ -219,7 +220,7 @@ onMounted(() => {
   host.start()
   offStatus = bridge.onStatus((s) => (connection.value = s))
   connection.value = bridge.status
-  ticker = setInterval(() => (clock.value = Date.now()), 1000)
+  ticker = setInterval(() => (clock.value = bridge.now()), 1000)
   window.addEventListener('keydown', onKey)
 })
 onUnmounted(() => {
@@ -462,13 +463,13 @@ onUnmounted(() => {
             <input v-model.number="wagerInput" type="number" min="0" class="narrow" placeholder="Set wager" />
             <button class="small" @click="setHostWager('daily', cur.ddPlayer, wagerInput)">Set</button>
           </div>
-          <button class="primary" :disabled="cur.ddWager === null" @click="act({ type: 'showDdClue', now: Date.now() })">Show clue</button>
+          <button class="primary" :disabled="cur.ddWager === null" @click="act({ type: 'showDdClue', now: bridge.now() })">Show clue</button>
         </div>
 
         <!-- All-play and closest: everyone answers on their phone -->
         <div v-else-if="cur.kind !== 'buzz' && cur.status !== 'revealed'" class="stack">
           <div v-if="cur.status === 'reading'" class="row">
-            <button class="primary big" @click="act({ type: 'openAnswers', now: Date.now() })">Open answers <kbd>Space</kbd></button>
+            <button class="primary big" @click="act({ type: 'openAnswers', now: bridge.now() })">Open answers <kbd>Space</kbd></button>
             <button @click="act({ type: 'revealAnswer' })">Skip – reveal <kbd>R</kbd></button>
             <span class="muted">
               {{ cur.kind === 'closest' ? 'Closest number: the nearest guess wins' : 'All-play: every right answer scores, wrong ones cost nothing' }}
@@ -525,7 +526,7 @@ onUnmounted(() => {
             {{ BUZZ_EMOJIS[cur.target] }}
           </span>
           <span class="spacer" />
-          <button @click="act({ type: 'closeBuzzers', now: Date.now() })">Close buzzers</button>
+          <button @click="act({ type: 'closeBuzzers', now: bridge.now() })">Close buzzers</button>
           <button @click="act({ type: 'revealAnswer' })">Time's up – reveal <kbd>R</kbd></button>
         </div>
 
@@ -597,7 +598,7 @@ onUnmounted(() => {
           <label class="inline">Answer time (s) <input v-model.number="finalSeconds" type="number" min="5" class="narrow" /></label>
           <button
             class="primary"
-            @click="act({ type: 'showFinalClue', now: Date.now(), durationMs: (finalSeconds || 30) * 1000 })"
+            @click="act({ type: 'showFinalClue', now: bridge.now(), durationMs: (finalSeconds || 30) * 1000 })"
           >
             Show clue ({{ Object.keys(final.wagers).length }}/{{ final.eligible.length }} wagered)
           </button>
@@ -666,7 +667,7 @@ onUnmounted(() => {
       <h3>Players ({{ game.players.length }})</h3>
       <div v-for="p in game.players" :key="p.id" class="player" :class="{ answering: cur?.buzzWinner === p.id }">
         <div class="row">
-          <span class="dot" :class="{ on: connectedIds.has(p.id) }" :title="connectedIds.has(p.id) ? 'Connected' : 'Not seen recently'" />
+          <span class="dot" :class="{ on: online.has(p.id) }" :title="online.has(p.id) ? 'Connected' : 'Not connected'" />
           <strong class="pname">{{ p.name }}</strong>
           <span class="spacer" />
           <span class="value">{{ p.score }}</span>

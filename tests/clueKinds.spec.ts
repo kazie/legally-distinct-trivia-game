@@ -36,7 +36,7 @@ function started(settings: Partial<GameSettings> = {}): GameState {
   return run(
     createGame('ABCD'),
     { type: 'loadBoard', board, dailyDoubles: [] },
-    ...['Ann', 'Bob', 'Cid'].map((name, i): Action => ({ type: 'playerJoined', id: `p${i + 1}`, name, now: 0 })),
+    ...['Ann', 'Bob', 'Cid'].map((name, i): Action => ({ type: 'playerJoined', id: `p${i + 1}`, name })),
     { type: 'startGame', settings: { roundIntro: false, ...settings } },
   )
 }
@@ -78,7 +78,7 @@ describe('all-play clues', () => {
     s = answer(s, 'p3', 'Lusitania', 5000)
     expect(answer(s, 'p3', 'Titanic', 11_000 + ANSWER_GRACE_MS + 1)).toBe(s)
     // Nobody sees the others' answers while they're open.
-    expect(toPublicState(s, 0).current).toMatchObject({ answered: ['p2', 'p1', 'p3'], results: null })
+    expect(toPublicState(s).current).toMatchObject({ answered: ['p2', 'p1', 'p3'], results: null })
 
     s = reduce(s, { type: 'closeAnswers' })
     expect(s.current).toMatchObject({ status: 'judging', marks: { p1: true, p2: false, p3: false } })
@@ -87,7 +87,7 @@ describe('all-play clues', () => {
     expect(scores(s)).toEqual([200, 200, 0])
     // Bob answered right first.
     expect(s.control).toBe('p2')
-    expect(toPublicState(s, 0).current!.results).toEqual([
+    expect(toPublicState(s).current!.results).toEqual([
       { playerId: 'p2', text: 'titanik', number: null, correct: true },
       { playerId: 'p1', text: 'rms titanic!', number: null, correct: true },
       { playerId: 'p3', text: 'Lusitania', number: null, correct: false },
@@ -119,7 +119,7 @@ describe('closest clues', () => {
     expect(s.current!.status).toBe('revealed')
     expect(scores(s)).toEqual([300, 300, 0])
     expect(s.control).toBe('p2')
-    expect(toPublicState(s, 0).current).toMatchObject({ number: 88, answer: '88' })
+    expect(toPublicState(s).current).toMatchObject({ number: 88, answer: '88' })
   })
 
   it('reveals with nobody scoring when nobody guessed', () => {

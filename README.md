@@ -20,7 +20,7 @@ Built with Vue 3 + Vite + TypeScript. Live communication runs through
 ## Running it
 
 ```bash
-# 1. The bridge, in a checkout of https://github.com/kazie/event-bridge (port 8080, on all interfaces)
+# 1. The bridge (1.2 or newer), in a checkout of https://github.com/kazie/event-bridge (port 8080, on all interfaces)
 nix develop --command cargo run
 
 # 2. The game, in another terminal
@@ -256,16 +256,18 @@ edit before playing; the host lobby saves it as a new draft and loads it right a
 
 ## How the networking works
 
-The bridge only relays messages. It stores nothing and has no server-side logic, so **the host's browser tab
-acts as the game server**:
+The bridge relays messages, keeps each room's latest state for up to two days and knows who is there. It has no game
+logic, so **the host's browser tab acts as the game server**:
 
 - Each room uses one topic, `ldtg/room/<CODE>`. The host keeps the full state, answers included, and
-  saves it to localStorage, so reloading the host tab resumes the game. After every change and every 3
-  seconds, the host broadcasts a *public* snapshot with unrevealed answers removed.
-- Players and board screens send `hello`/`join`/`buzz`/`wager`/`final_answer` intents (`src/net/protocol.ts`).
+  saves it to localStorage, so reloading the host tab resumes the game. After every change the host sets the
+  room's shared state on the bridge: a *public* version with unrevealed answers removed.
+- Players send `join`/`buzz`/`wager`/`final_answer` intents (`src/net/protocol.ts`).
   `react` messages go from phones straight to board screens; the host ignores them. `clue_answer` carries an
   all-play answer or a closest guess.
-  Late joiners and reconnecting clients get the full state from the next snapshot.
+- Late joiners and reconnecting clients get the shared state from the bridge at once, even while the host is away.
+  The bridge also says who is connected, the host included.
+- Timers run on the bridge's clock (`bridge.now()`), so a phone with a wrong clock shows the same countdown.
 - **Fair buzzing:** the bridge numbers every message on a topic with an increasing `seq`, and every
   subscriber sees the same order. The host publishes `buzzers_open` and notes its `seq` when the echo
   arrives. The first `buzz` for that clue and attempt with a higher `seq` wins. In other words, the winner

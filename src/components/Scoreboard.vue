@@ -4,6 +4,8 @@ import type { PublicPlayer } from '@/game/types'
 
 const props = defineProps<{
   players: PublicPlayer[]
+  /** The ids of those who are connected. */
+  online: ReadonlySet<string>
   control?: string | null
   highlight?: string | null
   me?: string | null
@@ -44,7 +46,7 @@ function popDone(id: string) {
       v-for="p in list"
       :key="p.id"
       class="score"
-      :class="{ highlight: p.id === highlight, me: p.id === me, offline: !p.connected }"
+      :class="{ highlight: p.id === highlight, me: p.id === me, offline: !online.has(p.id) }"
     >
       <div class="name">
         <span v-if="topScore > 0 && p.score === topScore" title="In the lead">👑</span>

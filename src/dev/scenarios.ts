@@ -30,10 +30,9 @@ function run(state: GameState, actions: Action[]): GameState {
 }
 
 function lobby(players = true, b = board): GameState {
-  const now = Date.now()
   return run(createGame(DEMO_ROOM), [
     { type: 'loadBoard', board: b, dailyDoubles: ['0-1-3', '1-1-2', '1-3-4'] },
-    ...(players ? PLAYERS.map((p): Action => ({ type: 'playerJoined', id: p.id, name: p.name, now })) : []),
+    ...(players ? PLAYERS.map((p): Action => ({ type: 'playerJoined', id: p.id, name: p.name })) : []),
   ])
 }
 
