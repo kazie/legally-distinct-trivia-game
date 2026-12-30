@@ -18,7 +18,7 @@ const result = (attempts: [string, boolean, number | null][], extra: Partial<Clu
 
 function game(scores: Record<string, number>, history: ClueResult[] = []): GameState {
   const s = createGame('ABCD')
-  s.players = Object.entries(scores).map(([id, score]) => ({ id, name: id.toUpperCase(), score, lastSeenAt: 0 }))
+  s.players = Object.entries(scores).map(([id, score]) => ({ id, name: id.toUpperCase(), score }))
   s.history = history
   s.phase = 'game_over'
   return s

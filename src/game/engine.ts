@@ -9,8 +9,7 @@ export type Action =
   | { type: 'loadBoard'; board: Board; dailyDoubles: string[] }
   | { type: 'startGame'; intro?: boolean; settings?: Partial<GameSettings> }
   | { type: 'resetToLobby' }
-  | { type: 'playerJoined'; id: string; name: string; now: number }
-  | { type: 'playerSeen'; id: string; now: number }
+  | { type: 'playerJoined'; id: string; name: string }
   | { type: 'removePlayer'; id: string }
   | { type: 'renamePlayer'; id: string; name: string }
   | { type: 'adjustScore'; id: string; delta: number }
@@ -429,18 +428,11 @@ function apply(s: GameState, cur: CurrentClue | null, action: Action): boolean {
       if (!name) return false
       const existing = findPlayer(s, action.id)
       if (existing) {
+        if (existing.name === name) return false
         existing.name = name
-        existing.lastSeenAt = action.now
       } else {
-        s.players.push({ id: action.id, name, score: 0, lastSeenAt: action.now })
+        s.players.push({ id: action.id, name, score: 0 })
       }
-      return true
-    }
-
-    case 'playerSeen': {
-      const player = findPlayer(s, action.id)
-      if (!player) return false
-      player.lastSeenAt = action.now
       return true
     }
 

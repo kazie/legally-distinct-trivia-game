@@ -10,6 +10,9 @@ export function normalizeRoomCode(input: string): string {
   return input.toUpperCase().replace(/[^A-Z]/g, '').slice(0, ROOM_CODE_LENGTH)
 }
 
+/** The host's id in the bridge's room; players and board screens have a random one. */
+export const HOST_ID = 'host'
+
 export function roomTopic(roomCode: string): string {
   return `ldtg/room/${roomCode}`
 }

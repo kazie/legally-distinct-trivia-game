@@ -30,9 +30,9 @@ function started(options: { intro?: boolean; settings?: Partial<GameSettings> } 
   return run(
     createGame('ABCD'),
     { type: 'loadBoard', board, dailyDoubles: pickDailyDoubles(board) },
-    { type: 'playerJoined', id: 'p1', name: ' Ann  ', now: 0 },
-    { type: 'playerJoined', id: 'p2', name: 'Bob', now: 0 },
-    { type: 'playerJoined', id: 'p3', name: 'Cid', now: 0 },
+    { type: 'playerJoined', id: 'p1', name: ' Ann  ' },
+    { type: 'playerJoined', id: 'p2', name: 'Bob' },
+    { type: 'playerJoined', id: 'p3', name: 'Cid' },
     { type: 'startGame', intro: options.intro, settings: { buzzStyle: 'emoji', roundIntro: false, ...options.settings } },
   )
 }
@@ -58,8 +58,8 @@ describe('engine', () => {
   })
 
   it('shows the buzz emoji on phones only when the host asks for it', () => {
-    expect(toPublicState(started(), 0).settings.emojiOnPhones).toBe(false)
-    expect(toPublicState(started({ settings: { emojiOnPhones: true } }), 0).settings.emojiOnPhones).toBe(true)
+    expect(toPublicState(started()).settings.emojiOnPhones).toBe(false)
+    expect(toPublicState(started({ settings: { emojiOnPhones: true } })).settings.emojiOnPhones).toBe(true)
   })
 
   it('returns the same object for actions that do not apply', () => {
@@ -153,13 +153,13 @@ describe('engine', () => {
   it('only shows the target to players while buzzers are opening or open', () => {
     let s = run(started(), { type: 'selectClue', ref: { round: 0, category: 1, clue: 0 } })
     s = reduce(s, { type: 'openBuzzers', target: 2 })
-    expect(toPublicState(s, 0).current!.target).toBe(2)
+    expect(toPublicState(s).current!.target).toBe(2)
     s = reduce(s, { type: 'buzzersOpened', clueId: '0-1-0', attempt: 1, seq: 1, now: 0 })
-    expect(toPublicState(s, 0).current!.target).toBe(2)
+    expect(toPublicState(s).current!.target).toBe(2)
     s = reduce(s, { type: 'buzz', playerId: 'p1', clueId: '0-1-0', attempt: 1, seq: 2, emoji: 2, now: 0 })
-    expect(toPublicState(s, 0).current!.target).toBeNull()
+    expect(toPublicState(s).current!.target).toBeNull()
     s = reduce(s, { type: 'judge', correct: false })
-    expect(toPublicState(s, 0).current!.target).toBeNull()
+    expect(toPublicState(s).current!.target).toBeNull()
   })
 
   it('picks a buzz target that differs from the previous one', () => {
@@ -185,7 +185,7 @@ describe('engine', () => {
     s = reduce(s, { type: 'selectClue', ref: { round: 0, category: 0, clue: 1 } })
     expect(s.current!.status).toBe('dd_wager')
     expect(s.current!.ddPlayer).toBe('p1')
-    expect(toPublicState(s, 0).current!.text).toBeNull()
+    expect(toPublicState(s).current!.text).toBeNull()
     expect(ddMaxWager(s, 'p1')).toBe(200)
     expect(reduce(s, { type: 'setDdWager', id: 'p2', amount: 100 })).toBe(s)
     s = run(s, { type: 'setDdWager', id: 'p1', amount: 99999 }, { type: 'showDdClue', now: 0 })
@@ -226,17 +226,17 @@ describe('engine', () => {
     expect(s.final!.wagers).toEqual({ p1: 500, p2: 100 })
     expect(s.final!.answers).toEqual({ p1: 'final' })
     expect(s.final!.order).toEqual(['p2', 'p1'])
-    let pub = toPublicState(s, 0).final!
+    let pub = toPublicState(s).final!
     expect(pub.answer).toBeNull()
     expect(pub.judging).toEqual({ playerId: 'p2', response: null, wager: null, result: null })
     expect(reduce(s, { type: 'judgeFinal', correct: true })).toBe(s)
     s = run(s, { type: 'showFinalResponse' }, { type: 'judgeFinal', correct: false })
     s = run(s, { type: 'showFinalResponse' })
-    expect(toPublicState(s, 0).final!.judging!.response).toBe('final')
+    expect(toPublicState(s).final!.judging!.response).toBe('final')
     s = run(s, { type: 'judgeFinal', correct: true })
     expect(score(s, 'p1')).toBe(1000)
     expect(score(s, 'p2')).toBe(200)
-    pub = toPublicState(s, 0).final!
+    pub = toPublicState(s).final!
     expect(pub.answer).toBe('FINAL')
     s = reduce(s, { type: 'endGame' })
     expect(s.phase).toBe('game_over')
@@ -244,9 +244,9 @@ describe('engine', () => {
 
   it('never exposes the answer before it is revealed', () => {
     let s = run(started(), { type: 'selectClue', ref: { round: 0, category: 0, clue: 0 } })
-    expect(JSON.stringify(toPublicState(s, 0))).not.toContain('A1')
+    expect(JSON.stringify(toPublicState(s))).not.toContain('A1')
     s = reduce(s, { type: 'revealAnswer' })
-    expect(toPublicState(s, 0).current!.answer).toBe('A1')
+    expect(toPublicState(s).current!.answer).toBe('A1')
   })
 })
 
@@ -285,7 +285,7 @@ describe('intro practice', () => {
       { playerId: 'p2', ms: 300 },
       { playerId: 'p1', ms: 450 },
     ])
-    expect(toPublicState(s, 0).practice).toMatchObject({ status: 'open', target: T, hits: s.practice!.hits })
+    expect(toPublicState(s).practice).toMatchObject({ status: 'open', target: T, hits: s.practice!.hits })
     expect(s.players.every((p) => p.score === 0)).toBe(true)
     s = reduce(s, { type: 'removePlayer', id: 'p2' })
     expect(s.practice!.hits).toEqual([{ playerId: 'p1', ms: 450 }])
@@ -317,7 +317,7 @@ describe('intro practice', () => {
   it('gives control to the first player when they only joined during the intro', () => {
     let s = run(createGame('ABCD'), { type: 'loadBoard', board, dailyDoubles: [] }, { type: 'startGame', intro: true })
     expect(s.control).toBeNull()
-    s = run(s, { type: 'playerJoined', id: 'p1', name: 'Ann', now: 0 }, { type: 'endIntro' })
+    s = run(s, { type: 'playerJoined', id: 'p1', name: 'Ann' }, { type: 'endIntro' })
     expect(s.control).toBe('p1')
   })
 
@@ -326,7 +326,7 @@ describe('intro practice', () => {
     s = reduce(s, { type: 'endIntro' })
     expect(s.phase).toBe('board')
     expect(s.practice).toBeNull()
-    expect(toPublicState(s, 0).practice).toBeNull()
+    expect(toPublicState(s).practice).toBeNull()
     s = run(started({ intro: true }), { type: 'resetToLobby' })
     expect(s.phase).toBe('lobby')
     expect(s.practice).toBeNull()
@@ -358,7 +358,7 @@ describe('big button', () => {
 
   it('buzzes in without an emoji once buzzers are open, and keeps the emoji off the public state', () => {
     let s = open(reduce(button(), { type: 'selectClue', ref: B100 }), 10)
-    expect(toPublicState(s, 0).current?.target).toBeNull()
+    expect(toPublicState(s).current?.target).toBeNull()
     s = press(s, 'p2', 11)
     expect(s.current?.buzzWinner).toBe('p2')
     expect(s.falseStarts).toEqual([])
@@ -369,7 +369,7 @@ describe('big button', () => {
     s = press(s, 'p1', 1, 5000)
     expect(score(s, 'p1')).toBe(-100)
     expect(s.falseStarts).toEqual([{ clueId: '0-1-1', playerId: 'p1', points: 100, seq: 1 }])
-    expect(toPublicState(s, 0).current?.falseStarts).toEqual([{ playerId: 'p1', points: 100 }])
+    expect(toPublicState(s).current?.falseStarts).toEqual([{ playerId: 'p1', points: 100 }])
     expect(s.current?.lockedUntil.p1).toBe(6000)
     // Mashing while blocked costs nothing more.
     expect(press(s, 'p1', 2, 5500)).toBe(s)
@@ -401,7 +401,7 @@ describe('big button', () => {
     let s = press(reduce(button(), { type: 'selectClue', ref: B100 }), 'p1', 1)
     s = run(s, { type: 'revealAnswer' }, { type: 'returnToBoard' }, { type: 'selectClue', ref: B200 })
     expect(s.falseStarts).toHaveLength(1)
-    expect(toPublicState(s, 0).current?.falseStarts).toEqual([])
+    expect(toPublicState(s).current?.falseStarts).toEqual([])
     expect(reduce(s, { type: 'resetToLobby' }).falseStarts).toEqual([])
   })
 
@@ -441,21 +441,21 @@ describe('quick draw', () => {
     let s = reduce(quick(), { type: 'selectClue', ref: B100, target: T })
     expect(s.current).toMatchObject({ status: 'opening', attempt: 1, target: T })
     s = reduce(s, { type: 'buzzersOpened', clueId: s.current!.id, attempt: 1, seq: 1, now: 0 })
-    expect(toPublicState(s, 0).current?.text).toBe('b1')
+    expect(toPublicState(s).current?.text).toBe('b1')
 
     s = press(s, 'p2', 2)
-    expect(toPublicState(s, 0).current).toMatchObject({ status: 'answering', text: null, media: null })
+    expect(toPublicState(s).current).toMatchObject({ status: 'answering', text: null, media: null })
 
     s = reduce(s, { type: 'judge', correct: false, target: 1 })
     expect(s.current).toMatchObject({ status: 'opening', attempt: 2, target: 1, lockedOut: ['p2'] })
-    expect(toPublicState(s, 0).current?.text).toBe('b1')
+    expect(toPublicState(s).current?.text).toBe('b1')
   })
 
   it('shows the clue again once revealed', () => {
     let s = reduce(quick(), { type: 'selectClue', ref: B100, target: T })
     s = reduce(s, { type: 'buzzersOpened', clueId: s.current!.id, attempt: 1, seq: 1, now: 0 })
     s = run(press(s, 'p2', 2), { type: 'judge', correct: true })
-    expect(toPublicState(s, 0).current).toMatchObject({ status: 'revealed', text: 'b1', answer: 'B1' })
+    expect(toPublicState(s).current).toMatchObject({ status: 'revealed', text: 'b1', answer: 'B1' })
   })
 
   it('has no false starts', () => {
@@ -465,14 +465,14 @@ describe('quick draw', () => {
 
   it('works with the emoji pad, which still shows its emoji', () => {
     const s = reduce(quick('emoji'), { type: 'selectClue', ref: B100, target: T })
-    expect(toPublicState(s, 0).current?.target).toBe(T)
+    expect(toPublicState(s).current?.target).toBe(T)
   })
 
   it('plays Daily Doubles as usual, clue in sight', () => {
     let s = reduce(quick(), { type: 'selectClue', ref: { round: 0, category: 0, clue: 1 }, target: T })
     expect(s.current?.status).toBe('dd_wager')
     s = run(s, { type: 'setDdWager', id: 'p1', amount: 100 }, { type: 'showDdClue', now: 0 })
-    expect(toPublicState(s, 0).current?.text).toBe('a2')
+    expect(toPublicState(s).current?.text).toBe('a2')
   })
 })
 
@@ -516,7 +516,7 @@ describe('history, photo finish and answer timer', () => {
 
   it('keeps up to two runner-ups behind the winner, and the closest finish on the clue', () => {
     let s = openAt(select(started({ settings: { buzzStyle: 'button' } })), 10, 0)
-    s = run(s, { type: 'playerJoined', id: 'p4', name: 'Dee', now: 0 })
+    s = run(s, { type: 'playerJoined', id: 'p4', name: 'Dee' })
     s = tap(s, 'p2', 11, 300)
     s = tap(s, 'p3', 12, 380)
     s = tap(s, 'p2', 13, 390)
@@ -568,7 +568,7 @@ describe('tie-breaker', () => {
     expect(s.phase).toBe('clue')
     expect(s.tiebreak).toEqual({ players: ['p1', 'p2'], winner: null })
     expect(s.current).toMatchObject({ id: TIEBREAK_ID, value: 0, lockedOut: ['p3'], status: 'reading' })
-    expect(toPublicState(s, 0).current).toMatchObject({ category: 'TB', text: 'tb clue', answer: null })
+    expect(toPublicState(s).current).toMatchObject({ category: 'TB', text: 'tb clue', answer: null })
     expect(reduce(s, { type: 'endRound' })).toBe(s)
 
     // Cid can't buzz; Bob can, and wins it.
@@ -577,7 +577,7 @@ describe('tie-breaker', () => {
     expect(s.phase).toBe('game_over')
     expect(s.tiebreak!.winner).toBe('p2')
     expect(s.players.map((p) => p.score)).toEqual([300, 300, 100])
-    expect(toPublicState(s, 0).gameOver!.ranking.map((r) => [r.playerId, r.rank])).toEqual([['p2', 1], ['p1', 2], ['p3', 3]])
+    expect(toPublicState(s).gameOver!.ranking.map((r) => [r.playerId, r.rank])).toEqual([['p2', 1], ['p1', 2], ['p3', 3]])
     expect(s.history.at(-1)).toMatchObject({ clueId: TIEBREAK_ID, category: 'TB' })
   })
 
@@ -587,7 +587,7 @@ describe('tie-breaker', () => {
     s = run(openAndBuzz(s, 'p2'), { type: 'judge', correct: false })
     expect(s.current!.status).toBe('revealed')
     s = reduce(s, { type: 'returnToBoard' })
-    expect(toPublicState(s, 0).gameOver!.ranking.slice(0, 2).map((r) => r.rank)).toEqual([1, 1])
+    expect(toPublicState(s).gameOver!.ranking.slice(0, 2).map((r) => r.rank)).toEqual([1, 1])
 
     expect(run(tied(), { type: 'endGame' }, { type: 'endGame' }).phase).toBe('game_over')
   })
@@ -607,10 +607,10 @@ describe('round intro and breaks', () => {
   it('reveals categories one by one before any clue can be picked, every round', () => {
     let s = started({ settings: { roundIntro: true } })
     expect(s.categoriesShown).toBe(0)
-    expect(toPublicState(s, 0).round!.categories[0]).toEqual({ name: null, clues: [{ value: null, used: false }, { value: null, used: false }] })
+    expect(toPublicState(s).round!.categories[0]).toEqual({ name: null, clues: [{ value: null, used: false }, { value: null, used: false }] })
     expect(reduce(s, { type: 'selectClue', ref: B100 })).toBe(s)
     s = reduce(s, { type: 'showNextCategory' })
-    expect(toPublicState(s, 0).round!.categories.map((c) => c.name)).toEqual(['A', null])
+    expect(toPublicState(s).round!.categories.map((c) => c.name)).toEqual(['A', null])
     s = reduce(s, { type: 'showNextCategory' })
     expect(s.categoriesShown).toBeNull()
     expect(reduce(s, { type: 'showNextCategory' })).toBe(s)
@@ -629,7 +629,7 @@ describe('round intro and breaks', () => {
     let s = started()
     s = reduce(s, { type: 'pause', message: '  Pizza!  ', until: 60_000 })
     expect(s.pause).toEqual({ message: 'Pizza!', until: 60_000 })
-    expect(toPublicState(s, 0).pause).toEqual(s.pause)
+    expect(toPublicState(s).pause).toEqual(s.pause)
     expect(reduce(s, { type: 'selectClue', ref: B100 })).toBe(s)
     s = reduce(s, { type: 'resume' })
     expect(s.pause).toBeNull()

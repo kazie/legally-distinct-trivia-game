@@ -38,8 +38,8 @@ function started(dailyDoubles: string[] = []): GameState {
   return run(
     createGame('ABCD'),
     { type: 'loadBoard', board, dailyDoubles },
-    { type: 'playerJoined', id: 'p1', name: 'Ann', now: 0 },
-    { type: 'playerJoined', id: 'p2', name: 'Bob', now: 0 },
+    { type: 'playerJoined', id: 'p1', name: 'Ann' },
+    { type: 'playerJoined', id: 'p2', name: 'Bob' },
     { type: 'startGame', settings: { buzzStyle: 'button', roundIntro: false } },
   )
 }
@@ -82,12 +82,12 @@ describe('board schema: media and sources', () => {
 describe('public view: answer extras', () => {
   it('keeps answer media and sources secret until the answer is revealed', () => {
     let s = run(started(), { type: 'selectClue', ref: { round: 0, category: 0, clue: 1 } })
-    expect(toPublicState(s, 0).current).toMatchObject({ answer: null, answerMedia: null, source: null, sourceUrl: null })
+    expect(toPublicState(s).current).toMatchObject({ answer: null, answerMedia: null, source: null, sourceUrl: null })
     s = reduce(s, { type: 'revealAnswer' })
-    expect(toPublicState(s, 0).current).toMatchObject({ answer: 'Cheetah', answerMedia: { src: 'https://e.x/cat.jpg' } })
+    expect(toPublicState(s).current).toMatchObject({ answer: 'Cheetah', answerMedia: { src: 'https://e.x/cat.jpg' } })
 
     s = run(started(), { type: 'selectClue', ref: { round: 0, category: 0, clue: 0 } }, { type: 'revealAnswer' })
-    expect(toPublicState(s, 0).current).toMatchObject({ source: 'Wikipedia', sourceUrl: 'https://en.wikipedia.org/wiki/Sushi' })
+    expect(toPublicState(s).current).toMatchObject({ source: 'Wikipedia', sourceUrl: 'https://en.wikipedia.org/wiki/Sushi' })
   })
 
   it('shows the final answer media and source only once judging is done', () => {
@@ -99,9 +99,9 @@ describe('public view: answer extras', () => {
       { type: 'showFinalClue', now: 0, durationMs: 1000 },
       { type: 'closeFinalAnswers' },
     )
-    expect(toPublicState(s, 0).final).toMatchObject({ answerMedia: null, source: null })
+    expect(toPublicState(s).final).toMatchObject({ answerMedia: null, source: null })
     s = run(s, { type: 'showFinalResponse' }, { type: 'judgeFinal', correct: false })
-    expect(toPublicState(s, 0).final).toMatchObject({ answer: 'Nobel', answerMedia: { start: 5, end: 9 }, source: 'Nobel Prize' })
+    expect(toPublicState(s).final).toMatchObject({ answer: 'Nobel', answerMedia: { start: 5, end: 9 }, source: 'Nobel Prize' })
   })
 })
 
@@ -126,9 +126,9 @@ describe('engine: blur reveal', () => {
     s = buzz(s, 'p1', 5, 90_000)
     // Sharp after 10 s: half the value, and no further.
     expect(s.current!.value).toBe(200)
-    expect(toPublicState(s, 0).current!.reveal).not.toBeNull()
+    expect(toPublicState(s).current!.reveal).not.toBeNull()
     s = reduce(s, { type: 'judge', correct: true })
-    expect(toPublicState(s, 0).current!.reveal).toBeNull()
+    expect(toPublicState(s).current!.reveal).toBeNull()
   })
 
   it('sharpens a Daily Double picture from when the clue shows, without touching the wager', () => {

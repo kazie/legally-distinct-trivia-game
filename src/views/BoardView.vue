@@ -21,7 +21,7 @@ import { beep } from '@/sound'
 const props = defineProps<{ room: string }>()
 
 const client = new ClientController({ bridge: useBridge(), roomCode: props.room, role: 'board' })
-const { state, connection, hostOnline, buzzWinnerName, revealProgress, clueValue } = client
+const { state, connection, online, hostOnline, buzzWinnerName, revealProgress, clueValue } = client
 
 const joinUrl = computed(() => `${location.origin}/play/${props.room}`)
 const onLocalhost = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
@@ -324,8 +324,8 @@ onUnmounted(() => {
       </span>
     </div>
 
-    <Scoreboard v-if="state && phase !== 'lobby' && !pause" :players="state.players" :control="state.control" :highlight="highlight" />
-    <Scoreboard v-else-if="state" :players="state.players" />
+    <Scoreboard v-if="state && phase !== 'lobby' && !pause" :players="state.players" :online="online" :control="state.control" :highlight="highlight" />
+    <Scoreboard v-else-if="state" :players="state.players" :online="online" />
   </main>
 </template>
 

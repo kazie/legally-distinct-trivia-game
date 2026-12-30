@@ -1,10 +1,10 @@
-import type { Bridge, ConnectionStatus } from '@kazie/event-bridge-client'
+import type { Bridge } from '@kazie/event-bridge-client'
 import { MemoryHub } from '@kazie/event-bridge-client/memory'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import sample from '../boards/sample.json'
 import { validateBoard, type Board } from '@/content/schema'
 import { HostController, hostStorageKey } from '@/game/hostController'
-import { ClientController, PING_MS } from '@/game/clientController'
+import { ClientController } from '@/game/clientController'
 import { DEFAULT_SETTINGS } from '@/game/settings'
 import { encode, MessageSchema, PROTOCOL_VERSION, type Message } from '@/net/protocol'
 import { roomTopic } from '@/game/roomCode'
@@ -46,12 +46,13 @@ function setup(hostStorage = new MemoryStorage()) {
     stops.push(() => c.stop())
     return c
   }
-  return { clients, host, player, connect, hostStorage }
-}
-
-/** What a bridge restart looks like from here: everyone's connection is lost, and later comes back. */
-function setStatus(clients: Bridge[], status: ConnectionStatus) {
-  for (const client of clients) (client as unknown as { setStatus(status: ConnectionStatus): void }).setStatus(status)
+  const tv = () => {
+    const c = new ClientController({ bridge: connect(), roomCode: 'ROOM', role: 'board' })
+    c.start()
+    stops.push(() => c.stop())
+    return c
+  }
+  return { hub, clients, host, player, tv, connect, hostStorage }
 }
 
 describe('host and players over the bridge', () => {
@@ -406,25 +407,23 @@ describe('host and players over the bridge', () => {
   })
 
   it('late joiners and reconnecting clients resync after a bridge restart', async () => {
-    const { clients, host, player, connect, hostStorage } = setup()
+    const { hub, host, player, tv, hostStorage } = setup()
     const ann = player(1)
     await flush()
     ann.join('Ann')
     await flush()
 
-    setStatus(clients, 'connecting')
+    hub.stop()
     expect(ann.connection.value).toBe('connecting')
     host.dispatch({ type: 'adjustScore', id: ann.playerId, delta: 400 })
     await flush()
     expect(ann.state.value?.players).toMatchObject([{ name: 'Ann', score: 0 }])
 
-    setStatus(clients, 'open')
-    const board = new ClientController({ bridge: connect(), roomCode: 'ROOM', role: 'board' })
-    board.start()
-    stops.push(() => board.stop())
+    hub.start()
+    const screen = tv()
     await flush()
     expect(ann.connection.value).toBe('open')
-    expect(board.state.value?.players).toMatchObject([{ name: 'Ann', score: 400 }])
+    expect(screen.state.value?.players).toMatchObject([{ name: 'Ann', score: 400 }])
     expect(ann.state.value?.players).toMatchObject([{ name: 'Ann', score: 400 }])
 
     // A host reload resumes from storage.
@@ -433,7 +432,7 @@ describe('host and players over the bridge', () => {
   })
 
   it.each(['open', 'opening'] as const)('lets everyone buzz again when the bridge restarts while buzzers are %s', async (status) => {
-    const { clients, host, player } = setup()
+    const { hub, clients, host, player } = setup()
     const [ann, bob] = [player(1), player(2)]
     ann.join('Ann')
     bob.join('Bob')
@@ -442,21 +441,18 @@ describe('host and players over the bridge', () => {
     host.dispatch({ type: 'startGame', settings: { roundIntro: false } })
     host.dispatch({ type: 'selectClue', ref: { round: 0, category: 0, clue: 0 } })
     await flush()
-    // MemoryHub's seq can't restart, so tell the host about an opening far ahead of it instead.
-    if (status === 'opening') setStatus(clients, 'connecting')
+    if (status === 'opening') hub.stop()
     host.dispatch({ type: 'openBuzzers', target: 0 })
     if (status === 'open') {
-      const { id, attempt } = host.state.value.current!
-      host['handle']({ v: PROTOCOL_VERSION, type: 'buzzers_open', from: 'host', clueId: id, attempt }, 1000)
       await flush()
-      // The host is gone first, so Ann's buzz is sent but never reaches it.
-      setStatus(clients.slice(0, 1), 'connecting')
+      // The host doesn't hear it any more, so Ann's buzz is sent but never reaches it.
+      hub.sleep(clients[0]!)
       expect(ann.press()).toBe('buzzed')
-      setStatus(clients, 'connecting')
+      hub.stop()
     }
     expect(host.state.value.current?.status).toBe(status)
 
-    setStatus(clients, 'open')
+    hub.start()
     await flush()
     expect(host.state.value.current?.status).toBe('open')
     expect([ann.canBuzz.value, bob.canBuzz.value]).toEqual([true, true])
@@ -466,10 +462,38 @@ describe('host and players over the bridge', () => {
     expect(host.state.value.falseStarts).toEqual([])
   })
 
+  it('keeps the same opening when the host only slept, so that no buzz on its way is lost', async () => {
+    const { hub, clients, host, player } = setup()
+    const ann = player(1)
+    ann.join('Ann')
+    await flush()
+    host.dispatch({ type: 'loadBoard', board, dailyDoubles: [] })
+    host.dispatch({ type: 'startGame', settings: { roundIntro: false } })
+    host.dispatch({ type: 'selectClue', ref: { round: 0, category: 0, clue: 0 } })
+    host.dispatch({ type: 'openBuzzers', target: 0 })
+    await flush()
+    const { attempt } = host.state.value.current!
+
+    hub.sleep(clients[0]!)
+    await flush()
+    hub.wake(clients[0]!)
+    await flush()
+    expect(host.state.value.current).toMatchObject({ status: 'open', attempt })
+  })
+
+  it("doesn't say that the host is away while a phone wakes up", async () => {
+    const { hub, clients, player } = setup()
+    const ann = player(1)
+    await flush()
+    expect(ann.hostOnline.value).toBe(true)
+    hub.sleep(clients.at(-1)!)
+    expect(ann.hostOnline.value).toBe(true)
+  })
+
   it('lets a player buzz again after pressing while only their phone was offline', async () => {
     const { clients, host, player } = setup()
     const ann = player(1)
-    const phone = clients.slice(-1)
+    const phone = clients.at(-1)!
     ann.join('Ann')
     await flush()
     host.dispatch({ type: 'loadBoard', board, dailyDoubles: [] })
@@ -478,17 +502,168 @@ describe('host and players over the bridge', () => {
     host.dispatch({ type: 'openBuzzers', target: 0 })
     await flush()
 
-    setStatus(phone, 'connecting')
+    vi.mocked(phone.publish).mockReturnValueOnce(false)
     expect(ann.press()).toBe('ignored')
     expect(ann.hasBuzzed.value).toBe(false)
 
-    setStatus(phone, 'open')
-    await flush()
     expect(host.state.value.current?.status).toBe('open')
     expect(ann.canBuzz.value).toBe(true)
     expect(ann.press()).toBe('buzzed')
     await flush()
     expect(host.state.value.current?.buzzWinner).toBe(ann.playerId)
+  })
+
+  it('shows the game to a board that comes while the host is away, without any answers', async () => {
+    const { host, player, tv } = setup()
+    const ann = player(1)
+    ann.join('Ann')
+    await flush()
+    host.dispatch({ type: 'loadBoard', board, dailyDoubles: [] })
+    host.dispatch({ type: 'startGame', settings: { roundIntro: false } })
+    host.dispatch({ type: 'selectClue', ref: { round: 0, category: 0, clue: 0 } })
+    await flush()
+    expect(ann.hostOnline.value).toBe(true)
+    host.stop()
+    await flush()
+    expect(ann.hostOnline.value).toBe(false)
+
+    const screen = tv()
+    await flush()
+    expect(screen.hostOnline.value).toBe(false)
+    expect(screen.state.value?.current?.text).toBe('The planet known as the Red Planet')
+    expect(JSON.stringify(screen.state.value)).not.toContain('Mars')
+  })
+
+  it('lets a player join while the host is away', async () => {
+    const { host, player } = setup()
+    host.stop()
+    const ann = player(1)
+    ann.join('Ann')
+    await flush()
+    expect(ann.me.value).toBeNull()
+
+    host.start()
+    await flush()
+    expect(host.state.value.players.map((p) => p.name)).toEqual(['Ann'])
+    expect(ann.me.value?.name).toBe('Ann')
+  })
+
+  it("a reloaded host replaces the room's state with its own", async () => {
+    const { host, player, connect, hostStorage } = setup()
+    const ann = player(1)
+    ann.join('Ann')
+    await flush()
+    host.stop()
+    // Saved, but the page was gone before it could be shared.
+    host.dispatch({ type: 'adjustScore', id: ann.playerId, delta: 400 })
+    await flush()
+    expect(ann.me.value?.score).toBe(0)
+
+    const reloaded = new HostController({ bridge: connect(), roomCode: 'ROOM', storage: hostStorage })
+    reloaded.start()
+    stops.push(() => reloaded.stop())
+    await flush()
+    expect(ann.me.value?.score).toBe(400)
+  })
+
+  it("puts its own state back when someone else has replaced the room's, like a second host tab", async () => {
+    vi.useFakeTimers()
+    stops.push(() => vi.useRealTimers())
+    const { host, player, connect, hostStorage } = setup()
+    const ann = player(1)
+    ann.join('Ann')
+    await vi.advanceTimersByTimeAsync(0)
+    host.dispatch({ type: 'loadBoard', board, dailyDoubles: [] })
+    host.dispatch({ type: 'startGame', settings: { roundIntro: false } })
+    host.dispatch({ type: 'selectClue', ref: { round: 0, category: 0, clue: 0 } })
+    host.dispatch({ type: 'openBuzzers', target: 0 })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ann.canBuzz.value).toBe(true)
+
+    // It resumes the saved game, with the buzzers closed.
+    const second = new HostController({ bridge: connect(), roomCode: 'ROOM', storage: hostStorage })
+    second.start()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ann.canBuzz.value).toBe(false)
+    second.stop()
+
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(ann.canBuzz.value).toBe(true)
+  })
+
+  it("continues a blur reveal after a reload by the bridge's clock, not the device's", async () => {
+    const reveal = { elapsedMs: 0, runningSince: Date.now() - 2000, seconds: 10, shrinkPoints: true, baseValue: 400 }
+    const { host, connect, hostStorage } = setup()
+    await flush()
+    host.dispatch({ type: 'loadBoard', board, dailyDoubles: [] })
+    host.dispatch({ type: 'startGame', settings: { roundIntro: false } })
+    host.dispatch({ type: 'selectClue', ref: { round: 0, category: 0, clue: 0 } })
+    host.stop()
+    const saved = structuredClone(host.state.value)
+    Object.assign(saved.current!, { status: 'open', reveal })
+    hostStorage.setItem(hostStorageKey('ROOM'), JSON.stringify(saved))
+
+    // This device is 30 s ahead, which it only knows once the bridge has answered.
+    const bridge = connect()
+    const now = vi.spyOn(bridge, 'now').mockImplementation(() => Date.now() + 30_000)
+    const reloaded = new HostController({ bridge, roomCode: 'ROOM', storage: hostStorage })
+    reloaded.start()
+    stops.push(() => reloaded.stop())
+    expect(reloaded.state.value.current?.status).toBe('closed')
+    now.mockRestore()
+    await flush()
+    const after = reloaded.state.value.current!.reveal!
+    expect(after.runningSince).toBeNull()
+    expect(after.elapsedMs).toBeGreaterThanOrEqual(2000)
+    expect(after.elapsedMs).toBeLessThan(4000)
+  })
+
+  it('says that the host is away when its state is from another version of the app', async () => {
+    const { hub, player } = setup()
+    const ann = player(1)
+    await flush()
+    expect(ann.hostOnline.value).toBe(true)
+    const newer = hub.createClient().join(roomTopic('ROOM'), { id: 'host' })
+    await flush()
+    newer.setState({ v: PROTOCOL_VERSION + 1, phase: 'lobby' })
+    await flush()
+    expect(ann.hostOnline.value).toBe(false)
+  })
+
+  it('shows who is connected, to the host and everyone else', async () => {
+    const { host, player } = setup()
+    const [ann, bob] = [player(1), player(2)]
+    ann.join('Ann')
+    bob.join('Bob')
+    await flush()
+    const connected = (online: ReadonlySet<string>) => [ann, bob].map((p) => online.has(p.playerId))
+    expect(connected(host.online.value)).toEqual([true, true])
+
+    bob.stop()
+    await flush()
+    expect(connected(host.online.value)).toEqual([true, false])
+    expect(connected(ann.online.value)).toEqual([true, false])
+    // Still in the game, for when they are back.
+    expect(host.state.value.players).toHaveLength(2)
+  })
+
+  it('shares the state again when the bridge had no space for it', async () => {
+    vi.useFakeTimers()
+    stops.push(() => vi.useRealTimers())
+    const { hub, host, player } = setup()
+    const ann = player(1)
+    ann.join('Ann')
+    await vi.advanceTimersByTimeAsync(0)
+    hub.isFull = true
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    stops.push(() => warn.mockRestore())
+    host.dispatch({ type: 'adjustScore', id: ann.playerId, delta: 400 })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ann.me.value?.score).toBe(0)
+
+    hub.isFull = false
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(ann.me.value?.score).toBe(400)
   })
 
   it('publishes everything as volatile, so that nothing arrives late after a reconnect', async () => {
@@ -513,7 +688,7 @@ describe('host and players over the bridge', () => {
     host.dispatch({ type: 'openAnswers', now: Date.now() })
     await settle()
     ann.clueAnswer('Titanic')
-    await vi.advanceTimersByTimeAsync(PING_MS)
+    await settle()
 
     // Every type of message there is, so that a new one has to be added here.
     const published = clients.flatMap((client) => vi.mocked(client.publish).mock.calls)
@@ -523,11 +698,9 @@ describe('host and players over the bridge', () => {
   })
 
   it('shows player reactions on the board screen, one per second per player, only when allowed', async () => {
-    const { host, player, connect } = setup()
+    const { host, player, tv, connect } = setup()
     const ann = player(1)
-    const tv = new ClientController({ bridge: connect(), roomCode: 'ROOM', role: 'board', storage: new MemoryStorage() })
-    tv.start()
-    stops.push(() => tv.stop())
+    const screen = tv()
     await flush()
     ann.join('Ann')
     await flush()
@@ -539,14 +712,14 @@ describe('host and players over the bridge', () => {
     // The phone holds back a second reaction within the second…
     expect(ann.react(3)).toBe(false)
     await flush()
-    expect(tv.reactions.value.map((r) => [r.playerId, r.emoji])).toEqual([[ann.playerId, 2]])
+    expect(screen.reactions.value.map((r) => [r.playerId, r.emoji])).toEqual([[ann.playerId, 2]])
     // …and the TV ignores one that gets through anyway, and any from someone not in the game.
     const bridge = connect()
     await flush()
     bridge.publish(roomTopic('ROOM'), encode({ type: 'react', from: 'player', playerId: ann.playerId, emoji: 4 }), { echo: false })
     bridge.publish(roomTopic('ROOM'), encode({ type: 'react', from: 'player', playerId: 'stranger', emoji: 4 }), { echo: false })
     await flush()
-    expect(tv.reactions.value).toHaveLength(1)
+    expect(screen.reactions.value).toHaveLength(1)
 
     host.dispatch({ type: 'resetToLobby' })
     host.dispatch({ type: 'startGame', settings: { roundIntro: false, reactions: false } })

@@ -20,7 +20,7 @@ export function playerStorage(room: string, id: string, name: string): MemorySto
 }
 
 /**
- * A simulated player: keeps its connection alive, buzzes after a random delay, and places
+ * A simulated player: buzzes after a random delay, and places
  * wagers/answers when asked. Must be created inside a component setup (uses watchers).
  */
 export function startBot(hub: MemoryHub, room: string, id: string, name: string, options: BotOptions = {}) {

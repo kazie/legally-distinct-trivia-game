@@ -1,6 +1,6 @@
 import { DEFAULT_REVEAL_SECONDS, type Media } from '@/content/schema'
 
-/** A picture that sharpens while buzzers are open. Times are host clock. */
+/** A picture that sharpens while buzzers are open. Times are on the bridge's clock. */
 export interface BlurReveal {
   seconds: number
   shrinkPoints: boolean
@@ -36,7 +36,7 @@ export function revealValue(r: BlurReveal, now: number): number {
   return r.shrinkPoints ? Math.round(r.baseValue * (1 - revealProgress(r, now) / 2)) : r.baseValue
 }
 
-/** What the clue on screen is worth at host time `now`: its value drops while a shrinking reveal sharpens. */
+/** What the clue on screen is worth at time `now`: its value drops while a shrinking reveal sharpens. */
 export function liveClueValue(clue: { value: number; reveal: BlurReveal | null }, now: number): number {
   return clue.reveal?.shrinkPoints ? revealValue(clue.reveal, now) : clue.value
 }
