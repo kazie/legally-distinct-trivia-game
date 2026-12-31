@@ -45,6 +45,11 @@ jobs:
             exit 1
           }
 
+      # Here rather than in a workflow of its own, so that the required check covers flake.lock bumps.
+      - uses: cachix/install-nix-action@v32
+      - name: Build dev shell
+        run: nix develop --command sh -c 'node --version && pnpm --version'
+
       # Report only: coverage never fails the build. Comments on pull requests, run summary on every run.
       - name: Coverage report
         if: always() && hashFiles('coverage/coverage-summary.json') != ''

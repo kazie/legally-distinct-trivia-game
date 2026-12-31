@@ -24,6 +24,12 @@ updates:
       - dependency-name: typescript
         versions: ['7.x']
 
+  # The dev shell's nixpkgs (flake.lock). Merges by itself once CI's Check, which builds the dev shell, passes.
+  - package-ecosystem: nix
+    directory: /
+    schedule:
+      interval: weekly
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
