@@ -19,6 +19,9 @@ Built with Vue 3 + Vite + TypeScript. Live communication runs through
 
 ## Running it
 
+You need Node 26 and pnpm. With [Nix](https://nixos.org), `nix develop` (or `direnv allow`, thanks to
+`.envrc`) gives you both.
+
 ```bash
 # 1. The bridge (1.2 or newer), in a checkout of https://github.com/kazie/event-bridge (port 8080, on all interfaces)
 nix develop --command cargo run
